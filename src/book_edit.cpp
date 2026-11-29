@@ -22,3 +22,13 @@ EditResult updateBook(std::vector<Book>& books, int id,
     }
     return EditResult::NotFound;
 }
+
+bool deleteBook(std::vector<Book>& books, int id) {
+    for (auto it = books.begin(); it != books.end(); ++it) {
+        if (it->id == id) {
+            books.erase(it);
+            return true;
+        }
+    }
+    return false;
+}
