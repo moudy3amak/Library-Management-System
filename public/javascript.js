@@ -1,3 +1,4 @@
+
 document.addEventListener('DOMContentLoaded', () => fetchBooks());
 
 async function fetchBooks(query = '', category = '') {
@@ -5,16 +6,33 @@ async function fetchBooks(query = '', category = '') {
     const loading = document.getElementById('loading');
     const noResults = document.getElementById('noResults');
 
+    if (!grid || !loading || !noResults) {
+        console.error('Search Book HTML elements were not found.');
+        return;
+    }
+
     grid.innerHTML = '';
     loading.style.display = 'block';
     noResults.style.display = 'none';
 
     try {
-        const res = await fetch(`/api/books?search=${encodeURIComponent(query)}&category=${encodeURIComponent(category)}`);
+        const url = `/api/books?search=${encodeURIComponent(query)}&category=${encodeURIComponent(category)}`;
+        const res = await fetch(url);
+
+        // Check HTTP response status
+        if (!res.ok) {
+            throw new Error(`HTTP error: ${res.status}`);
+        }
+
         const books = await res.json();
-        
+
+        // Validate API response
+        if (!Array.isArray(books)) {
+            throw new Error('Invalid API response: expected an array of books.');
+        }
+
         loading.style.display = 'none';
-        
+
         if (books.length === 0) {
             noResults.style.display = 'block';
             return;
@@ -23,6 +41,7 @@ async function fetchBooks(query = '', category = '') {
         books.forEach(b => {
             const card = document.createElement('div');
             card.className = 'book-card';
+
             card.innerHTML = `
                 <span class="badge">${escapeHtml(b.category)}</span>
                 <h3>${escapeHtml(b.title)}</h3>
@@ -32,27 +51,44 @@ async function fetchBooks(query = '', category = '') {
                     ${b.is_available ? 'Available' : 'Borrowed'}
                 </span>
             `;
+
             grid.appendChild(card);
         });
-    } catch (e) {
+
+    } catch (error) {
+        console.error('Search Book error:', error);
+
         loading.style.display = 'none';
-        grid.innerHTML = `<p class="error">Error loading books.</p>`;
+        noResults.style.display = 'none';
+        grid.innerHTML = '<p class="error">Unable to load books. Please try again later.</p>';
     }
 }
 
 function handleSearch() {
-    const q = document.getElementById('searchInput').value.trim();
-    const c = document.getElementById('categoryFilter').value;
-    fetchBooks(q, c);
+    const searchInput = document.getElementById('searchInput');
+    const categoryFilter = document.getElementById('categoryFilter');
+
+    if (!searchInput || !categoryFilter) {
+        console.error('Search input or category filter was not found.');
+        return;
+    }
+
+    const query = searchInput.value.trim();
+    const category = categoryFilter.value;
+
+    fetchBooks(query, category);
 }
 
 function escapeHtml(text) {
-    if (!text) return '';
-    return text.replace(/[&<>"']/g, m => ({
+    if (text === null || text === undefined) {
+        return '';
+    }
+
+    return String(text).replace(/[&<>"']/g, character => ({
         '&': '&amp;',
         '<': '&lt;',
         '>': '&gt;',
         '"': '&quot;',
         "'": '&#039;'
-    }[m]));
+    }[character]));
 }
