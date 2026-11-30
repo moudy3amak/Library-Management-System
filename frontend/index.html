@@ -1,25 +1,48 @@
-
 <!DOCTYPE html>
 <html lang="en">
 
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-
     <title>Library Management System</title>
-
-    <!-- CSS Stylesheet -->
-    <link rel="stylesheet" href="css/style.css">
-
+    <link rel="stylesheet" href="style.css">
 </head>
 
 <body>
-
-    <header>
-        <h1>Welcome to Library Management System</h1>
-        <p>Manage your library books easily and efficiently.</p>
+    <header class="navbar">
+        <h1>Library Management System</h1>
+        <nav>
+            <a href="index.html" class="active">Home</a>
+            <a href="add-book.html">Add Book</a>
+            <a href="view_books.html">View Books</a>
+        </nav>
     </header>
 
+    <main class="container">
+        <section class="hero">
+            <h2>Welcome to Library Management System</h2>
+            <p>Manage your library books easily and efficiently.</p>
+            <div class="actions">
+                <a href="view_books.html" class="btn btn-primary">Explore Collection</a>
+                <a href="add-book.html" class="btn btn-secondary">Add a New Book</a>
+            </div>
+        </section>
+
+        <section class="features">
+            <div class="feature-card">
+                <h3>Search &amp; Filter</h3>
+                <p>Find books quickly by title, author, ISBN, or category.</p>
+            </div>
+            <div class="feature-card">
+                <h3>Add Books</h3>
+                <p>Register new titles into the collection with instant validation.</p>
+            </div>
+            <div class="feature-card">
+                <h3>Track Availability</h3>
+                <p>Borrow, return, or remove books directly from the catalog.</p>
+            </div>
+        </section>
+    </main>
 </body>
 
 </html>

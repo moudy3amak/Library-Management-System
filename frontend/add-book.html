@@ -5,11 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Add Book - Library System</title>
     <link rel="stylesheet" href="style.css">
-    <script src="add-book.js" defer></script>
+    <script src="app.js" defer></script>
 </head>
 <body>
-    <main class="container">
+    <header class="navbar">
         <h1>Library Management System</h1>
+        <nav>
+            <a href="index.html">Home</a>
+            <a href="add-book.html" class="active">Add Book</a>
+            <a href="view_books.html">View Books</a>
+        </nav>
+    </header>
+
+    <main class="form-container">
         <h2>Add a New Book</h2>
 
         <form id="addBookForm">
@@ -22,8 +30,14 @@
                    placeholder="Enter author name" autocomplete="name" required>
 
             <label for="category">Category</label>
-            <input type="text" id="category" name="category"
-                   placeholder="Enter book category" required>
+            <select id="category" name="category" required>
+                <option value="">Select a category</option>
+                <option value="Fiction">Fiction</option>
+                <option value="Non-Fiction">Non-Fiction</option>
+                <option value="Science">Science</option>
+                <option value="Technology">Technology</option>
+                <option value="History">History</option>
+            </select>
 
             <label for="isbn">ISBN</label>
             <input type="text" id="isbn" name="isbn"
