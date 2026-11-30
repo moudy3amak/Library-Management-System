@@ -1,6 +1,9 @@
+let latestRequestId = 0;
+
 document.addEventListener("DOMContentLoaded", () => fetchBooks());
 
 async function fetchBooks(query = "", category = "") {
+  const requestId = ++latestRequestId;
   const grid = document.getElementById("bookGrid");
   const loading = document.getElementById("loading");
   const noResults = document.getElementById("noResults");
@@ -24,6 +27,7 @@ async function fetchBooks(query = "", category = "") {
     }
 
     const books = await res.json();
+    if (requestId !== latestRequestId) return;
 
     // Validate API response
     if (!Array.isArray(books)) {
@@ -65,6 +69,7 @@ async function fetchBooks(query = "", category = "") {
       grid.appendChild(card);
     });
   } catch (error) {
+    if (requestId !== latestRequestId) return;
     console.error("Search Book error:", error);
 
     loading.style.display = "none";
