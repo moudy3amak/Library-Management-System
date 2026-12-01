@@ -33,6 +33,8 @@ constexpr SocketHandle INVALID_SOCK = -1;
 inline void closeSocket(SocketHandle s) { close(s); }
 #endif
 
+#include "db_mysql.h"  // ADDED: MySQL database helper header
+
 #include <algorithm>
 #include <cassert>
 #include <cctype>
@@ -45,6 +47,9 @@ inline void closeSocket(SocketHandle s) { close(s); }
 #include <sstream>
 #include <string>
 #include <vector>
+
+// Global MySQL connection handle for LibraryMsys_db
+MYSQL* g_db = nullptr; // ADDED: global MySQL connection handle for library_db
 
 // ------------------------------------------------------------ book model ----
 struct Book {
@@ -442,6 +447,7 @@ static void handleClient(SocketHandle client) {
                 return;
             }
 
+            db_add_book(g_db, title, author, isbn, category); // ADDED: persist new book to MySQL library_db
             addBookToList(title, author, isbn, category, true);
             const Book& added = g_books.back();
             sendResponse(client, 201, "Created", "application/json; charset=utf-8",
@@ -472,6 +478,7 @@ static void handleClient(SocketHandle client) {
             for (Book& b : g_books) {
                 if (b.id == id) {
                     b.is_available = !b.is_available;
+                    db_update_book_status(g_db, b.id, b.is_available ? "available" : "borrowed"); // ADDED: update status in MySQL library_db
                     sendResponse(client, 200, "OK", "application/json; charset=utf-8",
                                  "{\"message\":\"Book status updated.\",\"book\":" +
                                      bookToJson(b) + "}");
@@ -490,6 +497,7 @@ static void handleClient(SocketHandle client) {
             }
             for (auto it = g_books.begin(); it != g_books.end(); ++it) {
                 if (it->id == id) {
+                    db_delete_book(g_db, it->id); // ADDED: remove book from MySQL library_db
                     g_books.erase(it);
                     sendResponse(client, 200, "OK", "application/json; charset=utf-8",
                                  "{\"message\":\"Book deleted successfully.\"}");
@@ -566,6 +574,13 @@ int main(int argc, char* argv[]) {
         return runTests();
     }
 
+    g_db = db_connect(); // ADDED: connect to MySQL library_db on startup
+    if (!g_db) { // ADDED: warn if DB connection fails without crashing server
+        std::cerr << "Warning: Could not connect to MySQL database LibraryMsys_db.\n";// ADDED
+    } else {// ADDED
+        std::cout << "Connected to MySQL database: LibraryMsys_db\n";// ADDED
+    }// ADDED
+
     int port = 8080;
     if (argc > 1) {
         int parsed = std::atoi(argv[1]);
@@ -578,6 +593,7 @@ int main(int argc, char* argv[]) {
     WSADATA wsaData;
     if (WSAStartup(MAKEWORD(2, 2), &wsaData) != 0) {
         std::cerr << "WSAStartup failed.\n";
+        db_disconnect(g_db); // ADDED: close MySQL connection on early exit
         return 1;
     }
 #else
@@ -592,6 +608,7 @@ int main(int argc, char* argv[]) {
 #ifdef _WIN32
         WSACleanup();
 #endif
+        db_disconnect(g_db);
         return 1;
     }
 
@@ -610,6 +627,7 @@ int main(int argc, char* argv[]) {
 #ifdef _WIN32
         WSACleanup();
 #endif
+        db_disconnect(g_db);
         return 1;
     }
 
@@ -619,6 +637,7 @@ int main(int argc, char* argv[]) {
 #ifdef _WIN32
         WSACleanup();
 #endif
+        db_disconnect(g_db);
         return 1;
     }
 
@@ -635,5 +654,6 @@ int main(int argc, char* argv[]) {
 #ifdef _WIN32
     WSACleanup();
 #endif
+    db_disconnect(g_db); // ADDED: close MySQL connection on normal shutdown
     return 0;
 }

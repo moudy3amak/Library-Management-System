@@ -13,6 +13,8 @@
 #include <ws2tcpip.h>
 #include <windows.h>
 
+#include "db_mysql.h" // ADDED: MySQL database helper header
+
 #include <algorithm>
 #include <cctype>
 #include <cstdlib>
@@ -24,6 +26,8 @@
 #include <vector>
 
 #pragma comment(lib, "Ws2_32.lib")
+
+MYSQL* g_db = nullptr;  // ADDED: global MySQL connection handle for library_db
 
 struct Book {
     int id;
@@ -425,6 +429,7 @@ void handleClient(SOCKET client) {
             }
         }
 
+        db_add_book(g_db, book.title, book.author, book.isbn, book.category); // ADDED: persist new book to MySQL library_db
         book.id = nextBookId++;
         books.push_back(book);
 
@@ -516,10 +521,18 @@ void handleClient(SOCKET client) {
 }
 
 int main() {
+    g_db = db_connect(); // ADDED: connect to MySQL library_db on startup
+    if (!g_db) { // ADDED: warn if DB connection fails without crashing server
+        std::cerr << "Warning: Could not connect to MySQL database LibraryMsys_db.\n";  // ADDED
+    } else {  // ADDED 
+        std::cout << "Connected to MySQL database: LibraryMsys_db\n";  // ADDED
+    }  // ADDED
+
     WSADATA wsaData;
     int startupResult = WSAStartup(MAKEWORD(2, 2), &wsaData);
     if (startupResult != 0) {
         std::cerr << "WSAStartup failed. Error: " << startupResult << std::endl;
+        db_disconnect(g_db); // ADDED: close MySQL connection on early exit
         return 1;
     }
 
@@ -528,6 +541,7 @@ int main() {
         std::cerr << "Could not create server socket. Error: "
                   << WSAGetLastError() << std::endl;
         WSACleanup();
+        db_disconnect(g_db);
         return 1;
     }
 
@@ -542,6 +556,7 @@ int main() {
                   << " Error: " << WSAGetLastError() << std::endl;
         closesocket(serverSocket);
         WSACleanup();
+        db_disconnect(g_db);
         return 1;
     }
 
@@ -550,6 +565,7 @@ int main() {
                   << WSAGetLastError() << std::endl;
         closesocket(serverSocket);
         WSACleanup();
+        db_disconnect(g_db);
         return 1;
     }
 
@@ -576,5 +592,6 @@ int main() {
 
     closesocket(serverSocket);
     WSACleanup();
+    db_disconnect(g_db); // ADDED: close MySQL connection on normal shutdown
     return 0;
 }
