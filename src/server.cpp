@@ -482,6 +482,37 @@ static void handleClient(SocketHandle client) {
             return;
         }
 
+        if (method == "PUT") {
+            int id = 0;
+            if (!parsePositiveInt(rest, id)) {
+                sendJsonError(client, 400, "Bad Request", "Invalid book ID.");
+                return;
+            }
+            const std::string title = trim(jsonGetString(body, "title"));
+            const std::string author = trim(jsonGetString(body, "author"));
+            const std::string category = trim(jsonGetString(body, "category"));
+            const std::string isbn = trim(jsonGetString(body, "isbn"));
+
+            if (title.empty() || author.empty() || category.empty() || isbn.empty()) {
+                sendJsonError(client, 400, "Bad Request",
+                              "All fields (title, author, category, isbn) are required.");
+                return;
+            }
+            for (Book& b : g_books) {
+                if (b.id == id) {
+                    b.title = title;
+                    b.author = author;
+                    b.category = category;
+                    b.isbn = isbn;
+                    sendResponse(client, 200, "OK", "application/json; charset=utf-8",
+                                 "{\"message\":\"Book updated successfully.\"}");
+                    return;
+                }
+            }
+            sendJsonError(client, 404, "Not Found", "Book not found.");
+            return;
+        }
+
         if (method == "DELETE") {
             int id = 0;
             if (!parsePositiveInt(rest, id)) {
