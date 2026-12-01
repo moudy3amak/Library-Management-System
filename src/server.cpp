@@ -48,7 +48,7 @@ inline void closeSocket(SocketHandle s) { close(s); }
 #include <string>
 #include <vector>
 
-// Global MySQL connection handle for LibraryMsys_db
+// Global MySQL connection handle for library_db
 MYSQL* g_db = nullptr; // ADDED: global MySQL connection handle for library_db
 
 // ------------------------------------------------------------ book model ----
@@ -122,6 +122,49 @@ static void addBookToList(const std::string& title, const std::string& author,
     b.category = category;
     b.is_available = available;
     g_books.push_back(b);
+}
+
+static void loadSampleBooks();
+
+// Load books from MySQL so data survives restarts. If the table is empty the
+// sample books are inserted into the DB first (only once, on first run).
+static void loadBooksFromDb() {
+    if (!g_db) {
+        std::cerr << "No database connection: using in-memory sample books (NOT saved).\n";
+        loadSampleBooks();
+        return;
+    }
+    if (!db_init_schema(g_db)) {
+        std::cerr << "Could not prepare the books table: using in-memory books (NOT saved).\n";
+        loadSampleBooks();
+        return;
+    }
+    std::vector<DbBook> rows;
+    db_load_books(g_db, rows);
+    if (rows.empty()) {
+        struct S { const char *t, *a, *i, *c; bool avail; };
+        const S samples[] = {
+            {"Clean Code", "Robert Martin", "9780132350884", "Technology", true},
+            {"The Hobbit", "J.R.R. Tolkien", "9780547928227", "Fiction", true},
+            {"A Brief History of Time", "Stephen Hawking", "9780553380163", "Science", false},
+            {"Sapiens", "Yuval Harari", "9780062316097", "History", true},
+        };
+        for (const S& x : samples) {
+            int id = 0;
+            if (db_add_book(g_db, x.t, x.a, x.i, x.c, id) && !x.avail) {
+                db_update_book_status(g_db, id, "borrowed");
+            }
+        }
+        db_load_books(g_db, rows);
+    }
+    g_books.clear();
+    for (const DbBook& r : rows) {
+        Book b;
+        b.id = r.id; b.title = r.title; b.author = r.author;
+        b.isbn = r.isbn; b.category = r.category; b.is_available = r.is_available;
+        g_books.push_back(b);
+    }
+    std::cout << "Loaded " << g_books.size() << " book(s) from the database.\n";
 }
 
 static void loadSampleBooks() {
@@ -447,8 +490,20 @@ static void handleClient(SocketHandle client) {
                 return;
             }
 
-            db_add_book(g_db, title, author, isbn, category); // ADDED: persist new book to MySQL library_db
-            addBookToList(title, author, isbn, category, true);
+            if (g_db) {
+                int newId = 0;
+                if (!db_add_book(g_db, title, author, isbn, category, newId)) {
+                    sendJsonError(client, 500, "Internal Server Error",
+                                  "Could not save the book (duplicate ISBN or database error).");
+                    return;
+                }
+                Book b;
+                b.id = newId; b.title = title; b.author = author;
+                b.isbn = isbn; b.category = category; b.is_available = true;
+                g_books.push_back(b);
+            } else {
+                addBookToList(title, author, isbn, category, true);
+            }
             const Book& added = g_books.back();
             sendResponse(client, 201, "Created", "application/json; charset=utf-8",
                          "{\"message\":\"Book added successfully.\",\"book\":" +
@@ -576,9 +631,9 @@ int main(int argc, char* argv[]) {
 
     g_db = db_connect(); // ADDED: connect to MySQL library_db on startup
     if (!g_db) { // ADDED: warn if DB connection fails without crashing server
-        std::cerr << "Warning: Could not connect to MySQL database LibraryMsys_db.\n";// ADDED
+        std::cerr << "Warning: Could not connect to MySQL database library_db.\n";// ADDED
     } else {// ADDED
-        std::cout << "Connected to MySQL database: LibraryMsys_db\n";// ADDED
+        std::cout << "Connected to MySQL database: library_db\n";// ADDED
     }// ADDED
 
     int port = 8080;
@@ -600,7 +655,7 @@ int main(int argc, char* argv[]) {
     signal(SIGPIPE, SIG_IGN);
 #endif
 
-    loadSampleBooks();
+    loadBooksFromDb();
 
     SocketHandle serverSock = socket(AF_INET, SOCK_STREAM, 0);
     if (serverSock == INVALID_SOCK) {

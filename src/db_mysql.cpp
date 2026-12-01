@@ -58,7 +58,7 @@ MYSQL* db_connect(const DbConfig& config) {
                             cfg.host.c_str(),
                             cfg.user.c_str(),
                             cfg.password.c_str(),
-                            cfg.database.c_str(),
+                            nullptr,   // connect first, then create/select the DB ourselves
                             cfg.port,
                             nullptr,
                             0)) {
@@ -68,6 +68,15 @@ MYSQL* db_connect(const DbConfig& config) {
     }
 
     mysql_set_character_set(conn, "utf8mb4");
+
+    std::string dbname = "`" + cfg.database + "`";
+    if (mysql_query(conn, ("CREATE DATABASE IF NOT EXISTS " + dbname +
+                           " CHARACTER SET utf8mb4").c_str()) != 0 ||
+        mysql_select_db(conn, cfg.database.c_str()) != 0) {
+        std::cerr << "[MySQL] Cannot use database " << cfg.database << ": " << mysql_error(conn) << "\n";
+        mysql_close(conn);
+        return nullptr;
+    }
     return conn;
 }
 
@@ -133,11 +142,67 @@ std::string db_get_books_json(MYSQL* conn) {
     return json;
 }
 
+bool db_init_schema(MYSQL* conn) {
+    if (!db_execute(conn,
+            "CREATE TABLE IF NOT EXISTS books ("
+            "id INT AUTO_INCREMENT PRIMARY KEY,"
+            "title VARCHAR(255) NOT NULL,"
+            "author VARCHAR(255) NOT NULL,"
+            "isbn VARCHAR(50) UNIQUE,"
+            "category VARCHAR(100) NOT NULL DEFAULT 'General',"
+            "status VARCHAR(50) NOT NULL DEFAULT 'available',"
+            "created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP"
+            ") CHARACTER SET utf8mb4")) {
+        return false;
+    }
+    // Older tables may lack columns that the code needs: add whatever is missing.
+    struct Col { const char* name; const char* ddl; };
+    const Col cols[] = {
+        {"category", "ALTER TABLE books ADD COLUMN category VARCHAR(100) NOT NULL DEFAULT 'General'"},
+        {"status",   "ALTER TABLE books ADD COLUMN status VARCHAR(50) NOT NULL DEFAULT 'available'"},
+    };
+    for (const Col& c : cols) {
+        std::string q = std::string("SHOW COLUMNS FROM books LIKE '") + c.name + "'";
+        if (mysql_query(conn, q.c_str()) != 0) return false;
+        MYSQL_RES* res = mysql_store_result(conn);
+        bool has = res && mysql_num_rows(res) > 0;
+        if (res) mysql_free_result(res);
+        if (!has && !db_execute(conn, c.ddl)) return false;
+    }
+    return true;
+}
+
+bool db_load_books(MYSQL* conn, std::vector<DbBook>& out) {
+    out.clear();
+    if (!conn) return false;
+    if (mysql_query(conn, "SELECT id, title, author, isbn, category, status FROM books ORDER BY id") != 0) {
+        std::cerr << "[MySQL] SELECT error: " << mysql_error(conn) << "\n";
+        return false;
+    }
+    MYSQL_RES* res = mysql_store_result(conn);
+    if (!res) return false;
+    MYSQL_ROW row;
+    while ((row = mysql_fetch_row(res)) != nullptr) {
+        DbBook b;
+        b.id           = row[0] ? std::atoi(row[0]) : 0;
+        b.title        = row[1] ? row[1] : "";
+        b.author       = row[2] ? row[2] : "";
+        b.isbn         = row[3] ? row[3] : "";
+        b.category     = row[4] ? row[4] : "General";
+        b.is_available = !(row[5] && std::string(row[5]) == "borrowed");
+        out.push_back(b);
+    }
+    mysql_free_result(res);
+    return true;
+}
+
 bool db_add_book(MYSQL* conn,
                  const std::string& title,
                  const std::string& author,
                  const std::string& isbn,
-                 const std::string& category) {// ADDED: category parameter
+                 const std::string& category,
+                 int& new_id) {
+    new_id = 0;
     if (!conn) {
         return false;
     }
@@ -148,7 +213,9 @@ bool db_add_book(MYSQL* conn,
 
     std::string sql = "INSERT INTO books (title, author, isbn, category) VALUES ('" +
                       esc_title + "', '" + esc_author + "', '" + esc_isbn + "', '" + esc_category + "')";
-    return db_execute(conn, sql);
+    if (!db_execute(conn, sql)) return false;
+    new_id = static_cast<int>(mysql_insert_id(conn));
+    return true;
 }
 
 bool db_update_book_status(MYSQL* conn, int book_id, const std::string& status) {

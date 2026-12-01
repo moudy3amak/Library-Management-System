@@ -6,7 +6,7 @@ CREATE TABLE IF NOT EXISTS books (
     title VARCHAR(255) NOT NULL,
     author VARCHAR(255) NOT NULL,
     isbn VARCHAR(50) UNIQUE,
+    category VARCHAR(100) NOT NULL DEFAULT 'General',
     status VARCHAR(50) DEFAULT 'available',
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
-SHOW TABLES
