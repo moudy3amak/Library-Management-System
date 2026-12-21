@@ -1,0 +1,9 @@
+.git/
+build/
+docs/
+*.exe
+*.o
+*.obj
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,10 @@
+services:
+  library-server:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: library-management-system:latest
+    container_name: library-management-system
+    ports:
+      - "${PORT:-8080}:8080"
+    restart: unless-stopped
