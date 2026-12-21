@@ -141,7 +141,8 @@ The main C++17 backend also contains the user-related API work documented in `do
 - [Register and Edit Profile Feature Notes](docs/features/register-and-edit-profile.md)
 - [Sequence Diagram](docs/diagrams/sequence-diagram.md)
 
-Feature-specific documentation for Sort Books and Book Details will be added/updated as part of the Phase 2 documentation work.
+- [Sort Books Feature](docs/features/sort-books.md)
+- [Book Details Feature](docs/features/book-details.md)
 
 ## Data and Development Notes
 
