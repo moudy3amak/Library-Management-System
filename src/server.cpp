@@ -6,6 +6,8 @@
 //  * POST   /api/books/<id>/toggle               -> toggle Available / Borrowed
 //  * DELETE /api/books/<id>                      -> remove a book
 //  * POST   /api/auth/register {full_name,email,password,phone?,bio?} -> register user
+//  * GET    /api/users/<id>/profile              -> get user profile
+//  * PUT    /api/users/<id>/profile              -> update user profile (name, email, phone, bio, optional password change)
 //
 // Books are kept in memory (a std::vector). The "Database" teammate can later
 // replace `g_books` with real database calls.
@@ -369,6 +371,82 @@ static void loadSampleUsers() {
                  "Avid sci-fi and software engineering reader.", dummy, err);
 }
 
+static User* findUserById(std::vector<User>& users, int id) {
+    for (User& u : users) {
+        if (u.id == id) return &u;
+    }
+    return nullptr;
+}
+
+static int updateUserProfile(std::vector<User>& users, int id,
+                             const std::string& rawName, const std::string& rawEmail,
+                             const std::string& rawPhone, const std::string& rawBio,
+                             const std::string& currentPassword,
+                             const std::string& newPassword,
+                             User& outUser, std::string& outError) {
+    User* target = findUserById(users, id);
+    if (!target) {
+        outError = "User not found.";
+        return 404;
+    }
+
+    const std::string fullName = trim(rawName);
+    const std::string email = toLowerCase(trim(rawEmail));
+    const std::string phone = trim(rawPhone);
+    const std::string bio = trim(rawBio);
+
+    if (fullName.empty() || email.empty()) {
+        outError = "Full name and email are required.";
+        return 400;
+    }
+    if (fullName.size() < 2 || fullName.size() > 80) {
+        outError = "Full name must be between 2 and 80 characters.";
+        return 400;
+    }
+    if (!isValidEmail(email)) {
+        outError = "Please enter a valid email address.";
+        return 400;
+    }
+    if (phone.size() > 30) {
+        outError = "Phone number must be 30 characters or fewer.";
+        return 400;
+    }
+    if (bio.size() > 300) {
+        outError = "Bio must be 300 characters or fewer.";
+        return 400;
+    }
+
+    for (const User& existing : users) {
+        if (existing.id != id && toLowerCase(existing.email) == email) {
+            outError = "Another account is already using this email.";
+            return 409;
+        }
+    }
+
+    if (!newPassword.empty()) {
+        if (currentPassword.empty()) {
+            outError = "Current password is required to set a new password.";
+            return 400;
+        }
+        if (!verifyPassword(currentPassword, target->password_hash)) {
+            outError = "Current password is incorrect.";
+            return 401;
+        }
+        if (!isValidPassword(newPassword)) {
+            outError = "New password must be at least 6 characters long.";
+            return 400;
+        }
+        target->password_hash = hashPassword(newPassword);
+    }
+
+    target->full_name = fullName;
+    target->email = email;
+    target->phone = phone;
+    target->bio = bio;
+    outUser = *target;
+    return 200;
+}
+
 static std::string urlDecode(const std::string& s) {
     std::string out;
     for (std::size_t i = 0; i < s.size(); ++i) {
@@ -690,6 +768,62 @@ static void handleClient(SocketHandle client) {
         return;
     }
 
+    const std::string usersPrefix = "/api/users/";
+    if (path.rfind(usersPrefix, 0) == 0) {
+        const std::string rest = path.substr(usersPrefix.size());
+        const std::string profileSuffix = "/profile";
+        if (rest.size() > profileSuffix.size() &&
+            rest.compare(rest.size() - profileSuffix.size(), profileSuffix.size(), profileSuffix) == 0) {
+            int userId = 0;
+            if (!parsePositiveInt(rest.substr(0, rest.size() - profileSuffix.size()), userId)) {
+                sendJsonError(client, 400, "Bad Request", "Invalid user ID.");
+                return;
+            }
+
+            if (method == "GET") {
+                User* found = findUserById(g_users, userId);
+                if (!found) {
+                    sendJsonError(client, 404, "Not Found", "User not found.");
+                    return;
+                }
+                sendResponse(client, 200, "OK", "application/json; charset=utf-8",
+                             "{\"user\":" + userToJson(*found) + "}");
+                return;
+            }
+
+            if (method == "PUT" || method == "PATCH") {
+                const std::string fullName = jsonGetString(body, "full_name");
+                const std::string email = jsonGetString(body, "email");
+                const std::string phone = jsonGetString(body, "phone");
+                const std::string bio = jsonGetString(body, "bio");
+                const std::string currentPassword = jsonGetString(body, "current_password");
+                const std::string newPassword = jsonGetString(body, "new_password");
+
+                User updated;
+                std::string error;
+                const int status = updateUserProfile(g_users, userId, fullName, email,
+                                                     phone, bio, currentPassword, newPassword,
+                                                     updated, error);
+                if (status != 200) {
+                    std::string statusText = "Bad Request";
+                    if (status == 401) statusText = "Unauthorized";
+                    else if (status == 404) statusText = "Not Found";
+                    else if (status == 409) statusText = "Conflict";
+                    sendJsonError(client, status, statusText, error);
+                    return;
+                }
+
+                sendResponse(client, 200, "OK", "application/json; charset=utf-8",
+                             "{\"message\":\"Profile updated successfully.\",\"user\":" +
+                                 userToJson(updated) + "}");
+                return;
+            }
+
+            sendJsonError(client, 405, "Method Not Allowed", "Use GET, PUT, or PATCH for profile.");
+            return;
+        }
+    }
+
     if (path == "/api/books") {
         if (method == "GET") {
             auto params = parseQuery(queryString);
@@ -900,6 +1034,37 @@ static int runTests() {
     const std::string userJson = userToJson(users[0]);
     assert(userJson.find("password") == std::string::npos);
     assert(userJson.find("sara@example.com") != std::string::npos);
+
+    // Edit Profile tests
+    assert(registerUser(users, nextUid, "Omar Hassan", "omar@example.com", "omarpass",
+                        "", "", created, err) == 201);
+    assert(created.id == 2);
+
+    User updated;
+    assert(updateUserProfile(users, 99, "Ghost", "ghost@example.com", "", "", "", "", updated, err) == 404);
+    assert(updateUserProfile(users, 1, "", "sara@example.com", "", "", "", "", updated, err) == 400);
+    assert(updateUserProfile(users, 1, "Sara Ali", "not-an-email", "", "", "", "", updated, err) == 400);
+    assert(updateUserProfile(users, 1, "Sara Ali", "OMAR@example.com", "", "", "", "", updated, err) == 409);
+
+    // Updating own profile while keeping same email succeeds and preserves role
+    assert(updateUserProfile(users, 1, "Sara M. Ali", "sara@example.com",
+                             "01099998888", "Updated bio", "", "", updated, err) == 200);
+    assert(updated.full_name == "Sara M. Ali");
+    assert(updated.phone == "01099998888");
+    assert(updated.bio == "Updated bio");
+    assert(updated.role == "Member");
+
+    // Password change validation
+    assert(updateUserProfile(users, 1, "Sara M. Ali", "sara@example.com",
+                             "01099998888", "Updated bio", "", "newpass123", updated, err) == 400);
+    assert(updateUserProfile(users, 1, "Sara M. Ali", "sara@example.com",
+                             "01099998888", "Updated bio", "wrongpass", "newpass123", updated, err) == 401);
+    assert(updateUserProfile(users, 1, "Sara M. Ali", "sara@example.com",
+                             "01099998888", "Updated bio", "secret123", "123", updated, err) == 400);
+    assert(updateUserProfile(users, 1, "Sara M. Ali", "sara@example.com",
+                             "01099998888", "Updated bio", "secret123", "newpass123", updated, err) == 200);
+    assert(verifyPassword("newpass123", updated.password_hash));
+    assert(!verifyPassword("secret123", updated.password_hash));
 
     std::cout << "All backend tests passed.\n";
     return 0;

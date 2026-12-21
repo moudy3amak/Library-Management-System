@@ -1,6 +1,7 @@
 document.addEventListener("DOMContentLoaded", () => {
   initAddBookForm();
   initRegisterForm();
+  initProfilePage();
   if (document.getElementById("bookGrid")) {
     fetchBooks();
   }
@@ -126,7 +127,7 @@ function initRegisterForm() {
 
       form.reset();
       showRegisterMessage(
-        `${result.message || "Account registered successfully."} (User ID: ${result.user ? result.user.id : "-"})`,
+        `${result.message || "Account registered successfully."} (User ID: ${result.user ? result.user.id : "-"}) — You can now update your profile.`,
         "success",
       );
     } catch (error) {
@@ -141,6 +142,150 @@ function initRegisterForm() {
     message.textContent = text;
     message.className = "form-message " + type;
   }
+}
+
+// ---- Edit Profile page ----
+function initProfilePage() {
+  const form = document.getElementById("profileForm");
+  const userIdInput = document.getElementById("profileUserId");
+  const loadButton = document.getElementById("loadProfileButton");
+  const saveButton = document.getElementById("saveProfileButton");
+  const message = document.getElementById("profileMessage");
+  const meta = document.getElementById("profileMeta");
+  const metaId = document.getElementById("metaUserId");
+  const metaRole = document.getElementById("metaUserRole");
+
+  if (!form || !userIdInput || !loadButton || !saveButton || !message) return;
+
+  let activeUserId = 1;
+  try {
+    const saved = JSON.parse(localStorage.getItem("lms_current_user") || "null");
+    if (saved && Number.isInteger(saved.id) && saved.id > 0) {
+      activeUserId = saved.id;
+    }
+  } catch {
+    activeUserId = 1;
+  }
+  userIdInput.value = String(activeUserId);
+
+  async function loadProfile(id) {
+    showProfileMessage("Loading profile...", "info");
+    try {
+      const response = await fetch(`/api/users/${encodeURIComponent(id)}/profile`);
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok || !result.user) {
+        if (meta) meta.style.display = "none";
+        throw new Error(result.error || "Could not load user profile.");
+      }
+
+      const u = result.user;
+      activeUserId = u.id;
+      document.getElementById("profileFullName").value = u.full_name || "";
+      document.getElementById("profileEmail").value = u.email || "";
+      document.getElementById("profilePhone").value = u.phone || "";
+      document.getElementById("profileBio").value = u.bio || "";
+      document.getElementById("currentPassword").value = "";
+      document.getElementById("newPassword").value = "";
+      document.getElementById("confirmNewPassword").value = "";
+
+      if (meta && metaId && metaRole) {
+        metaId.textContent = String(u.id);
+        metaRole.textContent = u.role || "Member";
+        meta.style.display = "flex";
+      }
+
+      localStorage.setItem("lms_current_user", JSON.stringify(u));
+      showProfileMessage("", "");
+    } catch (error) {
+      showProfileMessage(error.message || "Could not load profile.", "error");
+    }
+  }
+
+  loadButton.addEventListener("click", () => {
+    const parsedId = Number(userIdInput.value);
+    if (!Number.isInteger(parsedId) || parsedId <= 0) {
+      showProfileMessage("Please enter a valid positive account ID.", "error");
+      return;
+    }
+    loadProfile(parsedId);
+  });
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const full_name = document.getElementById("profileFullName").value.trim();
+    const email = document.getElementById("profileEmail").value.trim();
+    const phone = document.getElementById("profilePhone").value.trim();
+    const bio = document.getElementById("profileBio").value.trim();
+    const current_password = document.getElementById("currentPassword").value;
+    const new_password = document.getElementById("newPassword").value;
+    const confirmNewPassword = document.getElementById("confirmNewPassword").value;
+
+    if (!full_name || !email) {
+      showProfileMessage("Full name and email are required.", "error");
+      return;
+    }
+
+    if (new_password || confirmNewPassword || current_password) {
+      if (!current_password) {
+        showProfileMessage("Enter your current password to change it.", "error");
+        return;
+      }
+      if (new_password.length < 6) {
+        showProfileMessage("New password must be at least 6 characters long.", "error");
+        return;
+      }
+      if (new_password !== confirmNewPassword) {
+        showProfileMessage("New passwords do not match.", "error");
+        return;
+      }
+    }
+
+    saveButton.disabled = true;
+    saveButton.textContent = "Saving...";
+    showProfileMessage("Updating profile...", "info");
+
+    try {
+      const response = await fetch(`/api/users/${encodeURIComponent(activeUserId)}/profile`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          full_name,
+          email,
+          phone,
+          bio,
+          current_password,
+          new_password,
+        }),
+      });
+
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        throw new Error(result.error || result.message || "Could not update profile.");
+      }
+
+      if (result.user) {
+        localStorage.setItem("lms_current_user", JSON.stringify(result.user));
+      }
+
+      document.getElementById("currentPassword").value = "";
+      document.getElementById("newPassword").value = "";
+      document.getElementById("confirmNewPassword").value = "";
+      showProfileMessage(result.message || "Profile updated successfully.", "success");
+    } catch (error) {
+      showProfileMessage(error.message || "Could not connect to the server.", "error");
+    } finally {
+      saveButton.disabled = false;
+      saveButton.textContent = "Save Changes";
+    }
+  });
+
+  function showProfileMessage(text, type) {
+    message.textContent = text;
+    message.className = type ? "form-message " + type : "form-message";
+  }
+
+  loadProfile(activeUserId);
 }
 
 // ---- View & Search Books page ----

@@ -53,3 +53,54 @@ Allows new visitors to create a Library Member account through the web interface
 - Password hashing and verification (correct, wrong, and malformed hash).
 - Email validation edge cases.
 - Registration success, trimming/lowercasing, validation errors (`400`), duplicate email (`409`), and ensuring `userToJson()` does not leak `password_hash`.
+
+---
+
+## 2. Edit Profile (`feature/edit-profile`)
+
+Allows registered users to view and update their profile information (`full_name`, `email`, `phone`, `bio`) and optionally change their password.
+
+### Backend (`src/server.cpp`)
+- **Helpers:** `findUserById()` and `updateUserProfile()`.
+- **Validation & Security Rules:**
+  - `full_name` and `email` are required and validated with the same rules as Register.
+  - Email uniqueness is enforced across all *other* accounts (`409 Conflict` if another user already owns the email). Keeping the user's own email is allowed.
+  - Users cannot modify their `role` through the profile endpoint (role management stays owned by Member 3).
+  - Optional password change: if `new_password` is provided, `current_password` must be supplied and verified via `verifyPassword()` (`401 Unauthorized` if incorrect), and `new_password` must be 6–128 characters.
+
+### API Endpoints
+- `GET /api/users/<id>/profile`
+  - `200 OK` — `{ "user": { "id", "full_name", "email", "role", "phone", "bio" } }`
+  - `400 Bad Request` — Invalid user ID.
+  - `404 Not Found` — User does not exist.
+- `PUT /api/users/<id>/profile` (also supports `PATCH`)
+  - Request body:
+    ```json
+    {
+      "full_name": "Sara M. Ali",
+      "email": "sara@example.com",
+      "phone": "01099998888",
+      "bio": "Updated bio",
+      "current_password": "",
+      "new_password": ""
+    }
+    ```
+  - Responses:
+    - `200 OK` — `{ "message": "Profile updated successfully.", "user": { ... } }`
+    - `400 Bad Request` — Validation error or missing current password.
+    - `401 Unauthorized` — Incorrect current password.
+    - `404 Not Found` — User not found.
+    - `409 Conflict` — Email already used by another account.
+
+### Frontend (`frontend/profile.html`, `frontend/app.js`)
+- Accessible from the shared navigation bar (`Profile`).
+- Automatically loads the user stored in `localStorage` (`lms_current_user`), defaulting to the seeded demo account (`ID: 1`).
+- Displays the account ID and read-only role badge.
+- Allows switching to another account ID for testing until Login/Logout sessions are integrated by Member 1.
+
+### Unit Tests (`./build/server --test`)
+- Missing user returns `404`.
+- Empty name and invalid email return `400`.
+- Email belonging to another user returns `409`.
+- Keeping the same email succeeds and preserves `role`.
+- Password change requires current password (`400`), rejects wrong current password (`401`), enforces minimum new password length (`400`), and updates the hash cleanly on success (`200`).
