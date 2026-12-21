@@ -60,7 +60,6 @@
         card.dataset.originalOrder = String(index);
       }
     });
-    sortBookCards();
   }
 
   function addSortStyles() {
@@ -92,6 +91,7 @@
       window.fetchBooks = async function (...args) {
         await originalFetchBooks.apply(this, args);
         rememberOriginalOrder();
+        sortBookCards();
       };
     }
   });
