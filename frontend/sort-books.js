@@ -1,6 +1,5 @@
 // Sort Books feature
 // Sorts the books already loaded by the existing /api/books endpoint.
-// This is a frontend-only operation: it does not change or write database data.
 
 (function () {
   "use strict";
@@ -22,7 +21,6 @@
       </select>
     `;
     searchBar.insertAdjacentElement("afterend", wrapper);
-
     document.getElementById("bookSort").addEventListener("change", sortBookCards);
     addSortStyles();
   }
@@ -35,31 +33,24 @@
     const cards = Array.from(grid.querySelectorAll(".book-card"));
     const mode = selector.value;
 
-    if (mode === "default") {
-      cards.sort((a, b) => Number(a.dataset.originalOrder) - Number(b.dataset.originalOrder));
-    } else {
-      cards.sort((a, b) => {
-        const aText = mode.startsWith("author")
-          ? (a.querySelector("p strong")?.parentElement.textContent || "").replace(/^Author:\s*/i, "").trim()
-          : (a.querySelector("h3")?.textContent || "").trim();
-        const bText = mode.startsWith("author")
-          ? (b.querySelector("p strong")?.parentElement.textContent || "").replace(/^Author:\s*/i, "").trim()
-          : (b.querySelector("h3")?.textContent || "").trim();
-        const result = aText.localeCompare(bText, undefined, { sensitivity: "base" });
-        return mode === "title-desc" ? -result : result;
-      });
-    }
+    cards.sort((a, b) => {
+      if (mode === "default") {
+        return Number(a.dataset.originalOrder) - Number(b.dataset.originalOrder);
+      }
+      const getValue = (card) => {
+        if (mode === "author-asc") {
+          const author = Array.from(card.querySelectorAll("p")).find((p) =>
+            p.textContent.trim().startsWith("Author:")
+          );
+          return author ? author.textContent.replace(/^Author:\\s*/i, "").trim() : "";
+        }
+        return card.querySelector("h3")?.textContent.trim() || "";
+      };
+      const result = getValue(a).localeCompare(getValue(b), undefined, { sensitivity: "base" });
+      return mode === "title-desc" ? -result : result;
+    });
 
     cards.forEach((card) => grid.appendChild(card));
-  }
-
-  function rememberOriginalOrder() {
-    const cards = document.querySelectorAll("#bookGrid .book-card");
-    cards.forEach((card, index) => {
-      if (card.dataset.originalOrder === undefined) {
-        card.dataset.originalOrder = String(index);
-      }
-    });
   }
 
   function addSortStyles() {
@@ -70,29 +61,32 @@
       .sort-control { display:flex; align-items:center; gap:10px; margin-top:14px; flex-wrap:wrap; }
       .sort-control label { color:#2c3e50; font-weight:600; }
       .sort-control select { padding:10px 12px; border:1px solid #ccc; border-radius:6px; background:#fff; font-size:0.95rem; }
-      @media (max-width:600px) { .sort-control { align-items:stretch; flex-direction:column; } }
+      .book-details-overlay { display:none; position:fixed; inset:0; z-index:9999; align-items:center; justify-content:center; padding:20px; background:rgba(0,0,0,.55); }
+      .book-details-overlay.is-visible { display:flex; }
+      .book-details-panel { position:relative; width:min(100%,480px); max-height:90vh; overflow:auto; padding:28px; border-radius:12px; background:#fff; box-shadow:0 12px 40px rgba(0,0,0,.25); }
+      .book-details-panel h2 { margin:0 36px 20px 0; color:#2c3e50; }
+      .book-details-close { position:absolute; top:12px; right:14px; border:0; background:transparent; color:#334155; font-size:28px; cursor:pointer; }
+      .book-details-list { display:grid; gap:12px; }
+      .book-details-list div { display:flex; justify-content:space-between; gap:16px; padding-bottom:10px; border-bottom:1px solid #e5e7eb; }
+      .book-details-list dt { color:#64748b; font-weight:600; }
+      .book-details-list dd { color:#1f2937; text-align:right; overflow-wrap:anywhere; }
+      @media (max-width:600px) { .sort-control { align-items:stretch; flex-direction:column; } .book-details-panel { padding:22px; } }
     `;
     document.head.appendChild(style);
   }
 
-  document.addEventListener("DOMContentLoaded", () => {
-    addSortControl();
+  // Wrap fetchBooks immediately, before app.js's DOMContentLoaded handler runs.
+  if (typeof window.fetchBooks === "function") {
+    const originalFetchBooks = window.fetchBooks;
+    window.fetchBooks = async function (...args) {
+      await originalFetchBooks.apply(this, args);
+      const cards = Array.from(document.querySelectorAll("#bookGrid .book-card"));
+      cards.forEach((card, index) => {
+        card.dataset.originalOrder = String(index);
+      });
+      sortBookCards();
+    };
+  }
 
-    // Observe the initial load as well as later search/filter refreshes.
-    const grid = document.getElementById("bookGrid");
-    if (grid) {
-      const observer = new MutationObserver(() => rememberOriginalOrder());
-      observer.observe(grid, { childList: true });
-    }
-
-    // Wrap the existing loader so sorting is reapplied after every search/filter.
-    if (typeof window.fetchBooks === "function") {
-      const originalFetchBooks = window.fetchBooks;
-      window.fetchBooks = async function (...args) {
-        await originalFetchBooks.apply(this, args);
-        rememberOriginalOrder();
-        sortBookCards();
-      };
-    }
-  });
+  document.addEventListener("DOMContentLoaded", addSortControl);
 })();
