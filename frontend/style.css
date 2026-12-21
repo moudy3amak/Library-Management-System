@@ -403,3 +403,61 @@ body {
     margin-top: 6px;
     line-height: 1.35;
 }
+
+/* Book Details centered overlay */
+.book-details-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.6);
+}
+.book-details-overlay.is-visible {
+  display: flex;
+}
+.book-details-panel {
+  position: relative;
+  width: min(100%, 480px);
+  max-height: 85vh;
+  overflow-y: auto;
+  padding: 28px;
+  border-radius: 14px;
+  background: #fff;
+  color: #222;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+}
+.book-details-panel h2 {
+  margin: 0 40px 20px 0;
+}
+.book-details-close {
+  position: absolute;
+  top: 12px;
+  right: 14px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 28px;
+  line-height: 1;
+  cursor: pointer;
+}
+.book-details-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+}
+.book-details-list > div {
+  display: grid;
+  grid-template-columns: 110px 1fr;
+  gap: 12px;
+}
+.book-details-list dt {
+  font-weight: 700;
+}
+.book-details-list dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
