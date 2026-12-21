@@ -1,18 +1,20 @@
 // Book Details feature
-// Adds a Details action to each rendered book card and displays the
-// fields already returned by GET /api/books. No database changes are needed.
+// Displays each book's information in a centered, accessible overlay.
 
 (function () {
   "use strict";
 
   function showBookDetails(book) {
-    let dialog = document.getElementById("bookDetailsDialog");
-    if (!dialog) {
-      dialog = document.createElement("dialog");
-      dialog.id = "bookDetailsDialog";
-      dialog.className = "book-details-dialog";
-      dialog.innerHTML = `
-        <div class="book-details-panel">
+    let overlay = document.getElementById("bookDetailsOverlay");
+    if (!overlay) {
+      overlay = document.createElement("div");
+      overlay.id = "bookDetailsOverlay";
+      overlay.className = "book-details-overlay";
+      overlay.setAttribute("role", "dialog");
+      overlay.setAttribute("aria-modal", "true");
+      overlay.setAttribute("aria-labelledby", "bookDetailsTitle");
+      overlay.innerHTML = `
+        <section class="book-details-panel">
           <button type="button" class="book-details-close" aria-label="Close details">×</button>
           <h2 id="bookDetailsTitle">Book Details</h2>
           <dl class="book-details-list">
@@ -22,25 +24,35 @@
             <div><dt>Status</dt><dd id="detailStatus"></dd></div>
             <div><dt>Book ID</dt><dd id="detailId"></dd></div>
           </dl>
-        </div>
+        </section>
       `;
-      document.body.appendChild(dialog);
-      dialog.querySelector(".book-details-close").addEventListener("click", () => dialog.close());
-      dialog.addEventListener("click", (event) => {
-        if (event.target === dialog) dialog.close();
+      document.body.appendChild(overlay);
+
+      overlay.querySelector(".book-details-close").addEventListener("click", closeDetails);
+      overlay.addEventListener("click", (event) => {
+        if (event.target === overlay) closeDetails();
+      });
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && overlay.classList.contains("is-visible")) closeDetails();
       });
     }
 
-    const safeText = (value) => value === null || value === undefined || value === "" ? "Not provided" : String(value);
-    dialog.querySelector("#bookDetailsTitle").textContent = safeText(book.title);
-    dialog.querySelector("#detailAuthor").textContent = safeText(book.author);
-    dialog.querySelector("#detailCategory").textContent = safeText(book.category);
-    dialog.querySelector("#detailIsbn").textContent = safeText(book.isbn);
-    dialog.querySelector("#detailStatus").textContent = book.is_available ? "Available" : "Borrowed";
-    dialog.querySelector("#detailId").textContent = safeText(book.id);
+    const safeText = (value) =>
+      value === null || value === undefined || value === "" ? "Not provided" : String(value);
 
-    if (typeof dialog.showModal === "function") dialog.showModal();
-    else dialog.setAttribute("open", "");
+    overlay.querySelector("#bookDetailsTitle").textContent = safeText(book.title);
+    overlay.querySelector("#detailAuthor").textContent = safeText(book.author);
+    overlay.querySelector("#detailCategory").textContent = safeText(book.category);
+    overlay.querySelector("#detailIsbn").textContent = safeText(book.isbn);
+    overlay.querySelector("#detailStatus").textContent = book.is_available ? "Available" : "Borrowed";
+    overlay.querySelector("#detailId").textContent = safeText(book.id);
+    overlay.classList.add("is-visible");
+    overlay.querySelector(".book-details-close").focus();
+  }
+
+  function closeDetails() {
+    const overlay = document.getElementById("bookDetailsOverlay");
+    if (overlay) overlay.classList.remove("is-visible");
   }
 
   function addDetailsButtons() {
@@ -59,16 +71,20 @@
       button.className = "action-btn details-btn";
       button.textContent = "Details";
       button.addEventListener("click", () => {
-        // Read the values from the rendered card and its status badge.
-        // Text is assigned with textContent to avoid interpreting HTML.
-        const authorLine = Array.from(card.querySelectorAll("p")).find((p) => p.textContent.trim().startsWith("Author:"));
+        const authorLine = Array.from(card.querySelectorAll("p")).find((p) =>
+          p.textContent.trim().startsWith("Author:")
+        );
         const status = card.querySelector(".status");
         const idButton = card.querySelector("[data-id]");
+        const isbnLine = Array.from(card.querySelectorAll("p")).find((p) =>
+          p.textContent.trim().startsWith("ISBN:")
+        );
+
         showBookDetails({
           title: title.textContent.trim(),
-          author: authorLine ? authorLine.textContent.replace(/^Author:\s*/i, "").trim() : "",
+          author: authorLine ? authorLine.textContent.replace(/^Author:\\s*/i, "").trim() : "",
           category: card.querySelector(".badge")?.textContent.trim() || "",
-          isbn: Array.from(card.querySelectorAll("p")).find((p) => p.textContent.trim().startsWith("ISBN:"))?.textContent.replace(/^ISBN:\s*/i, "").trim() || "",
+          isbn: isbnLine ? isbnLine.textContent.replace(/^ISBN:\\s*/i, "").trim() : "",
           is_available: status ? status.textContent.trim().toLowerCase() === "available" : false,
           id: idButton ? idButton.dataset.id : ""
         });
@@ -80,7 +96,6 @@
   document.addEventListener("DOMContentLoaded", () => {
     const grid = document.getElementById("bookGrid");
     if (!grid) return;
-
     addDetailsButtons();
     const observer = new MutationObserver(addDetailsButtons);
     observer.observe(grid, { childList: true, subtree: true });
