@@ -13,7 +13,7 @@
       overlay.setAttribute("role", "dialog");
       overlay.setAttribute("aria-modal", "true");
       overlay.setAttribute("aria-labelledby", "bookDetailsTitle");
-      overlay.innerHTML = \`
+      overlay.innerHTML = `
         <section class="book-details-panel">
           <button type="button" class="book-details-close" aria-label="Close details">×</button>
           <h2 id="bookDetailsTitle">Book Details</h2>
@@ -25,7 +25,7 @@
             <div><dt>Book ID</dt><dd id="detailId"></dd></div>
           </dl>
         </section>
-      \`;
+      `;
       document.body.appendChild(overlay);
       overlay.querySelector(".book-details-close").addEventListener("click", closeDetails);
       overlay.addEventListener("click", (event) => {
