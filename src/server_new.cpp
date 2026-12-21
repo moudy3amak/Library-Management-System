@@ -331,6 +331,14 @@ bool resolveStaticFile(const std::string& urlPath, std::string& diskPath) {
         diskPath = "frontend/app.js";
         return true;
     }
+    if (urlPath == "/sort-books.js" || urlPath == "/frontend/sort-books.js") {
+        diskPath = "frontend/sort-books.js";
+        return true;
+    }
+    if (urlPath == "/book-details.js" || urlPath == "/frontend/book-details.js") {
+        diskPath = "frontend/book-details.js";
+        return true;
+    }
 
     // Explicit route list: no arbitrary filesystem paths are accepted.
     if (urlPath == "/" || urlPath == "/index.html" ||
