@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Edit Profile - Library Management System</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="app.js" defer></script>
+</head>
+<body>
+    <header class="navbar">
+        <h1>Library Management System</h1>
+        <nav>
+            <a href="index.html">Home</a>
+            <a href="add-book.html">Add Book</a>
+            <a href="view_books.html">View Books</a>
+            <a href="register.html">Register</a>
+            <a href="profile.html" class="active">Profile</a>
+        </nav>
+    </header>
+
+    <main class="form-container">
+        <h2>Edit Profile</h2>
+        <p class="form-subtitle">Update your account details or change your password.</p>
+
+        <div class="profile-loader">
+            <label for="profileUserId">Account ID</label>
+            <div class="profile-loader-row">
+                <input type="number" id="profileUserId" min="1" value="1">
+                <button type="button" id="loadProfileButton" class="inline-btn">Load</button>
+            </div>
+            <p class="form-hint">Demo account ID <code>1</code> (<code>alice@library.local</code> / <code>library123</code>). Newly registered accounts load automatically.</p>
+        </div>
+
+        <div id="profileMeta" class="profile-meta" style="display: none;">
+            <span><strong>ID:</strong> <span id="metaUserId">-</span></span>
+            <span class="badge" id="metaUserRole">Member</span>
+        </div>
+
+        <form id="profileForm">
+            <label for="profileFullName">Full Name</label>
+            <input type="text" id="profileFullName" name="fullName"
+                   placeholder="Enter your full name" autocomplete="name"
+                   minlength="2" maxlength="80" required>
+
+            <label for="profileEmail">Email Address</label>
+            <input type="email" id="profileEmail" name="email"
+                   placeholder="you@example.com" autocomplete="email"
+                   maxlength="120" required>
+
+            <label for="profilePhone">Phone (Optional)</label>
+            <input type="tel" id="profilePhone" name="phone"
+                   placeholder="e.g. +20-100-555-0101" autocomplete="tel"
+                   maxlength="30">
+
+            <label for="profileBio">Short Bio (Optional)</label>
+            <textarea id="profileBio" name="bio" rows="3" maxlength="300"
+                      placeholder="Favorite genres or reading interests"></textarea>
+
+            <hr class="section-divider">
+            <p class="form-hint">Leave password fields blank to keep your current password.</p>
+
+            <label for="currentPassword">Current Password</label>
+            <input type="password" id="currentPassword" name="currentPassword"
+                   placeholder="Required only when changing password" autocomplete="current-password">
+
+            <label for="newPassword">New Password</label>
+            <input type="password" id="newPassword" name="newPassword"
+                   placeholder="At least 6 characters" autocomplete="new-password"
+                   minlength="6" maxlength="128">
+
+            <label for="confirmNewPassword">Confirm New Password</label>
+            <input type="password" id="confirmNewPassword" name="confirmNewPassword"
+                   placeholder="Re-enter new password" autocomplete="new-password"
+                   minlength="6" maxlength="128">
+
+            <button id="saveProfileButton" type="submit">Save Changes</button>
+            <p id="profileMessage" class="form-message" role="status" aria-live="polite"></p>
+        </form>
+    </main>
+</body>
+</html>
