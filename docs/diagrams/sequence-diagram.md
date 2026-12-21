@@ -89,3 +89,87 @@ sequenceDiagram
         UI-->>Member: Display success message
     end
 ```
+
+## 3. Search & Filter Books Flow
+
+```mermaid
+sequenceDiagram
+    actor User
+    participant UI as View Books (view_books.html / app.js)
+    participant API as C++ HTTP Server (server.cpp)
+    participant Search as searchBooks()
+    participant Store as g_books (In-Memory Store)
+
+    User->>UI: Type search query or select category
+    UI->>API: GET /api/books?search={query}&category={category}
+    API->>Search: Filter g_books by title/author/isbn and category
+    Search->>Store: Iterate Book records (case-insensitive)
+    Store-->>Search: Matching Book list
+    Search-->>API: Filtered std::vector<Book>
+    API-->>UI: 200 JSON array of books
+    alt Books found
+        UI-->>User: Render book cards with status and action buttons
+    else No matches
+        UI-->>User: Show "No books found." message
+    end
+```
+
+## 4. Add, Borrow/Return, and Delete Book Flows
+
+```mermaid
+sequenceDiagram
+    actor Librarian
+    participant UI as Frontend (add-book.html / view_books.html)
+    participant API as C++ HTTP Server (server.cpp)
+    participant Store as g_books (In-Memory Store)
+
+    Note over Librarian,Store: Add Book
+    Librarian->>UI: Fill title, author, category, isbn and submit
+    UI->>API: POST /api/books (JSON)
+    alt Missing required field
+        API-->>UI: 400 {"error": "All fields (title, author, category, isbn) are required."}
+    else Valid book
+        API->>Store: Append Book (is_available=true, id=g_nextId++)
+        API-->>UI: 201 {"message": "Book added successfully.", "book": {...}}
+    end
+
+    Note over Librarian,Store: Borrow / Return Toggle
+    Librarian->>UI: Click Borrow or Return button
+    UI->>API: POST /api/books/{id}/toggle
+    API->>Store: Toggle b.is_available
+    alt Book found
+        API-->>UI: 200 {"message": "Book status updated.", "book": {...}}
+        UI->>API: GET /api/books (refresh list)
+    else Not found
+        API-->>UI: 404 {"error": "Book not found."}
+    end
+
+    Note over Librarian,Store: Delete Book
+    Librarian->>UI: Click Delete and confirm
+    UI->>API: DELETE /api/books/{id}
+    API->>Store: Erase matching Book
+    alt Book found
+        API-->>UI: 200 {"message": "Book deleted successfully."}
+        UI->>API: GET /api/books (refresh list)
+    else Not found
+        API-->>UI: 404 {"error": "Book not found."}
+    end
+```
+
+## 5. Planned Phase 2 Integration Points
+
+```mermaid
+sequenceDiagram
+    participant M1 as Member 1 (Login/Logout)
+    participant M2 as Member 2 (Register/Profile)
+    participant M3 as Member 3 (Users/Roles)
+    participant M4 as Member 4 (Reservations)
+    participant M5 as Member 5 (Sort/Details)
+    participant API as server.cpp
+
+    M2->>API: Shared User struct + hashPassword() + verifyPassword()
+    M1->>API: Reuse verifyPassword() for POST /api/auth/login & session logout
+    M3->>API: Read/update User.role without exposing password_hash
+    M4->>API: Link Book.id and User.id for Reserve / Cancel Reservation
+    M5->>API: Extend GET /api/books with sort param & GET /api/books/{id}
+```
