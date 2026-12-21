@@ -31,6 +31,16 @@ build\server.exe 8080
 
 Then open `http://localhost:8080` in your browser.
 
+## Book Browsing Features
+
+The View Books page includes:
+- **Sort Books:** sort the currently displayed collection by title (A–Z / Z–A) or author (A–Z), and restore the default order.
+- **Book Details:** open a details dialog for a selected book showing its title, author, category, ISBN, availability, and book ID.
+
+These are frontend features that use the book information already returned by the existing books API; they do not require new database tables or API endpoints.
+
+See [Member 5 Feature Documentation](docs/member-5-features.md) for feature descriptions and test cases.
+
 ## Run Tests
 
 ```sh
