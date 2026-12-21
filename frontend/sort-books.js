@@ -8,10 +8,9 @@
     const searchSection = document.querySelector(".search-section");
     const searchBar = searchSection && searchSection.querySelector(".search-bar-container");
     if (!searchSection || !searchBar || document.getElementById("bookSort")) return;
-
     const wrapper = document.createElement("div");
     wrapper.className = "sort-control";
-    wrapper.innerHTML = `
+    wrapper.innerHTML = \`
       <label for="bookSort">Sort books:</label>
       <select id="bookSort" aria-label="Sort books">
         <option value="default">Default order</option>
@@ -19,7 +18,7 @@
         <option value="title-desc">Title (Z–A)</option>
         <option value="author-asc">Author (A–Z)</option>
       </select>
-    `;
+    \`;
     searchBar.insertAdjacentElement("afterend", wrapper);
     document.getElementById("bookSort").addEventListener("change", sortBookCards);
     addSortStyles();
@@ -29,10 +28,8 @@
     const grid = document.getElementById("bookGrid");
     const selector = document.getElementById("bookSort");
     if (!grid || !selector) return;
-
     const cards = Array.from(grid.querySelectorAll(".book-card"));
     const mode = selector.value;
-
     cards.sort((a, b) => {
       if (mode === "default") {
         return Number(a.dataset.originalOrder) - Number(b.dataset.originalOrder);
@@ -42,14 +39,13 @@
           const author = Array.from(card.querySelectorAll("p")).find((p) =>
             p.textContent.trim().startsWith("Author:")
           );
-          return author ? author.textContent.replace(/^Author:\\s*/i, "").trim() : "";
+          return author ? author.textContent.replace(/^Author:\s*/i, "").trim() : "";
         }
         return card.querySelector("h3")?.textContent.trim() || "";
       };
       const result = getValue(a).localeCompare(getValue(b), undefined, { sensitivity: "base" });
       return mode === "title-desc" ? -result : result;
     });
-
     cards.forEach((card) => grid.appendChild(card));
   }
 
@@ -57,7 +53,7 @@
     if (document.getElementById("sortBooksStyles")) return;
     const style = document.createElement("style");
     style.id = "sortBooksStyles";
-    style.textContent = `
+    style.textContent = \`
       .sort-control { display:flex; align-items:center; gap:10px; margin-top:14px; flex-wrap:wrap; }
       .sort-control label { color:#2c3e50; font-weight:600; }
       .sort-control select { padding:10px 12px; border:1px solid #ccc; border-radius:6px; background:#fff; font-size:0.95rem; }
@@ -71,11 +67,11 @@
       .book-details-list dt { color:#64748b; font-weight:600; }
       .book-details-list dd { color:#1f2937; text-align:right; overflow-wrap:anywhere; }
       @media (max-width:600px) { .sort-control { align-items:stretch; flex-direction:column; } .book-details-panel { padding:22px; } }
-    `;
+    \`;
     document.head.appendChild(style);
   }
 
-  // Wrap fetchBooks immediately, before app.js's DOMContentLoaded handler runs.
+  // Wrap before app.js invokes fetchBooks on DOMContentLoaded.
   if (typeof window.fetchBooks === "function") {
     const originalFetchBooks = window.fetchBooks;
     window.fetchBooks = async function (...args) {
