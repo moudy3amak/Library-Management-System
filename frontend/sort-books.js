@@ -79,6 +79,13 @@
   document.addEventListener("DOMContentLoaded", () => {
     addSortControl();
 
+    // Observe the initial load as well as later search/filter refreshes.
+    const grid = document.getElementById("bookGrid");
+    if (grid) {
+      const observer = new MutationObserver(() => rememberOriginalOrder());
+      observer.observe(grid, { childList: true });
+    }
+
     // Wrap the existing loader so sorting is reapplied after every search/filter.
     if (typeof window.fetchBooks === "function") {
       const originalFetchBooks = window.fetchBooks;
