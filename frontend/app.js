@@ -1,5 +1,6 @@
 document.addEventListener("DOMContentLoaded", () => {
   initAddBookForm();
+  initRegisterForm();
   if (document.getElementById("bookGrid")) {
     fetchBooks();
   }
@@ -62,6 +63,81 @@ function initAddBookForm() {
   });
 
   function showMessage(text, type) {
+    message.textContent = text;
+    message.className = "form-message " + type;
+  }
+}
+
+// ---- Register page ----
+function initRegisterForm() {
+  const form = document.getElementById("registerForm");
+  const message = document.getElementById("registerMessage");
+  const button = document.getElementById("registerButton");
+
+  if (!form || !message || !button) return;
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+
+    const full_name = document.getElementById("fullName").value.trim();
+    const email = document.getElementById("email").value.trim();
+    const password = document.getElementById("password").value;
+    const confirmPassword = document.getElementById("confirmPassword").value;
+    const phone = document.getElementById("phone").value.trim();
+    const bio = document.getElementById("bio").value.trim();
+
+    if (!full_name || !email || !password || !confirmPassword) {
+      showRegisterMessage("Please fill in all required fields.", "error");
+      return;
+    }
+
+    if (password.length < 6) {
+      showRegisterMessage("Password must be at least 6 characters long.", "error");
+      return;
+    }
+
+    if (password !== confirmPassword) {
+      showRegisterMessage("Passwords do not match.", "error");
+      return;
+    }
+
+    button.disabled = true;
+    button.textContent = "Registering...";
+    showRegisterMessage("Creating your account...", "info");
+
+    try {
+      const response = await fetch("/api/auth/register", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ full_name, email, password, phone, bio }),
+      });
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok) {
+        throw new Error(
+          result.error || result.message || "Registration failed. Please try again.",
+        );
+      }
+
+      if (result.user) {
+        localStorage.setItem("lms_current_user", JSON.stringify(result.user));
+      }
+
+      form.reset();
+      showRegisterMessage(
+        `${result.message || "Account registered successfully."} (User ID: ${result.user ? result.user.id : "-"})`,
+        "success",
+      );
+    } catch (error) {
+      showRegisterMessage(error.message || "Could not connect to the server.", "error");
+    } finally {
+      button.disabled = false;
+      button.textContent = "Register";
+    }
+  });
+
+  function showRegisterMessage(text, type) {
     message.textContent = text;
     message.className = "form-message " + type;
   }
