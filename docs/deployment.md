@@ -1,107 +1,27 @@
-# Deployment Guide — Library Management System
+# Deployment Guide
 
-Owned by **Member 2**. This guide explains how to build, verify, and deploy the Library Management System (`src/server.cpp` + `frontend/`) locally on Windows/Linux or in containers with Docker.
+## Recommended: Docker Compose
 
-## Prerequisites
+Docker Compose is the portable deployment path for Windows, macOS, and Linux. Users need Docker Desktop or Docker Engine with the Compose plugin; they do not need to install a local C++ compiler, MySQL Server, or MySQL client development headers.
 
-- **Local build:** A C++17 compiler (`g++` / MinGW-W64 on Windows) and optionally `make`.
-- **Container deployment:** Docker Engine (with Compose plugin).
+1. Copy `.env.example` to `.env`.
+2. Set unique strong values for `MYSQL_ROOT_PASSWORD` and `MYSQL_PASS`.
+3. From the repository root, run `docker compose up --build -d`.
+4. Open `http://localhost:8080`.
+5. Inspect the application with `docker compose logs -f library-server`.
+6. Stop services with `docker compose down`. The named MySQL volume preserves data. `docker compose down -v` also deletes that volume and its data.
 
-> **Important:** Always run the server binary from the **repository root directory** so it can locate the `frontend/` folder using relative paths.
+Compose waits for the MySQL health check before starting the backend. The backend receives `MYSQL_REQUIRED=1`, so a database connection failure causes startup to fail rather than silently using in-memory sample books.
 
----
+## Local build
 
-## 1. Windows Deployment (MinGW `g++`)
+A local build requires a C++17 compiler, GNU Make, and MySQL-compatible client development headers/libraries built for the same compiler toolchain. The Makefile discovers `mysqlclient` or `mariadb` using `pkg-config`, or `mysql_config`. Do not mix MSVC libraries with MinGW/MSYS2 g++.
 
-```powershell
-# From the project root
-if (-not (Test-Path build)) { New-Item -ItemType Directory build | Out-Null }
-g++ -std=c++17 -Wall -Wextra -O2 src/server.cpp -o build/server.exe -lws2_32
+Set `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASS`, and `MYSQL_DB` for the local database. Create the configured database first (for example, run `database/schema.sql` in MySQL Workbench as an administrator); the application account needs privileges on that database and its tables. Then run `make server`, `make test`, and `./build/server 8080` (on Windows, `build/server.exe 8080`).
 
-# Run backend unit tests
-.\build\server.exe --test
+## Data and deployment notes
 
-# Start the server (default port 8080, or pass a custom port)
-.\build\server.exe 8080
-```
-
-Open `http://localhost:8080` in your browser.
-
----
-
-## 2. Linux / macOS Deployment
-
-```sh
-# Build and test with make
-make server
-make test
-
-# Or compile directly
-mkdir -p build
-g++ -std=c++17 -Wall -Wextra -O2 src/server.cpp -o build/server
-./build/server --test
-
-# Start the server on port 8080 (or pass another port)
-./build/server 8080
-```
-
----
-
-## 3. Docker Deployment
-
-The `Dockerfile` uses a two-stage build:
-1. **Builder (`gcc:13`):** Compiles `src/server.cpp` with `-std=c++17 -Wall -Wextra -O2` and runs `./build/server --test`.
-2. **Runtime (`debian:bookworm-slim`):** Copies only the compiled binary and `frontend/`, runs as a non-root user (`appuser`), exposes port `8080`, and defines a `HEALTHCHECK`.
-
-### Using Docker CLI
-
-```sh
-# Build image (runs tests during build)
-docker build -t library-management-system:latest .
-
-# Run detached on port 8080
-docker run -d --name library-server -p 8080:8080 library-management-system:latest
-
-# Check logs & health
-docker logs library-server
-docker ps
-
-# Stop and remove container
-docker stop library-server
-docker rm library-server
-```
-
-### Using Docker Compose
-
-```sh
-# Build and start in background
-docker compose up --build -d
-
-# Override host port if 8080 is already taken
-PORT=9090 docker compose up -d
-
-# View logs / stop
-docker compose logs -f
-docker compose down
-```
-
----
-
-## 4. Verification Checklist
-
-After starting the server, confirm:
-- `GET /` returns HTTP `200 OK` (Home page).
-- `GET /register.html` and `GET /profile.html` return HTTP `200 OK`.
-- `GET /api/books` returns HTTP `200 OK` with JSON array of books.
-- `GET /api/users/1/profile` returns HTTP `200 OK` for the seeded demo user (`alice@library.local`).
-
----
-
-## 5. Notes & Troubleshooting
-
-| Issue | Resolution |
-| --- | --- |
-| `Failed to bind to port 8080` | Another process is using port `8080`. Pass a different port (`./build/server 9090`) or set `PORT=9090` with Docker Compose. |
-| Pages return `404 Not Found` | Ensure the working directory is the project root containing `frontend/`. |
-| Data resets on restart | Currently `g_books` and `g_users` are stored in memory. Restarting the server or container reloads sample books and the seeded demo user (`alice@library.local` / `library123`). |
-| Windows firewall prompt | Allow access on private networks when running `server.exe` for the first time. |
+- MySQL stores the book catalogue.
+- User accounts and profiles are still stored in memory and reset when the backend restarts.
+- Each local installation has its own database. To share one catalogue between users, host the backend and MySQL on a server and allow clients to reach the backend over the network. Do not expose MySQL directly to the public internet.
+- `.env` contains secrets and is excluded from Git.

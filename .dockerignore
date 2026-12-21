@@ -1,9 +1,6 @@
-.git/
-build/
-docs/
+.git
+.env
+build
 *.exe
 *.o
 *.obj
-*.log
-.DS_Store
-Thumbs.db
