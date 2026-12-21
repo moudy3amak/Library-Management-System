@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Register - Library Management System</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="app.js" defer></script>
+</head>
+<body>
+    <header class="navbar">
+        <h1>Library Management System</h1>
+        <nav>
+            <a href="index.html">Home</a>
+            <a href="add-book.html">Add Book</a>
+            <a href="view_books.html">View Books</a>
+            <a href="register.html" class="active">Register</a>
+        </nav>
+    </header>
+
+    <main class="form-container">
+        <h2>Create an Account</h2>
+        <p class="form-subtitle">Register as a library member to manage your profile.</p>
+
+        <form id="registerForm">
+            <label for="fullName">Full Name</label>
+            <input type="text" id="fullName" name="fullName"
+                   placeholder="Enter your full name" autocomplete="name"
+                   minlength="2" maxlength="80" required>
+
+            <label for="email">Email Address</label>
+            <input type="email" id="email" name="email"
+                   placeholder="you@example.com" autocomplete="email"
+                   maxlength="120" required>
+
+            <label for="password">Password</label>
+            <input type="password" id="password" name="password"
+                   placeholder="At least 6 characters" autocomplete="new-password"
+                   minlength="6" maxlength="128" required>
+
+            <label for="confirmPassword">Confirm Password</label>
+            <input type="password" id="confirmPassword" name="confirmPassword"
+                   placeholder="Re-enter your password" autocomplete="new-password"
+                   minlength="6" maxlength="128" required>
+
+            <label for="phone">Phone (Optional)</label>
+            <input type="tel" id="phone" name="phone"
+                   placeholder="e.g. +20-100-555-0101" autocomplete="tel"
+                   maxlength="30">
+
+            <label for="bio">Short Bio (Optional)</label>
+            <textarea id="bio" name="bio" rows="3" maxlength="300"
+                      placeholder="Favorite genres or reading interests"></textarea>
+
+            <button id="registerButton" type="submit">Register</button>
+            <p id="registerMessage" class="form-message" role="status" aria-live="polite"></p>
+        </form>
+    </main>
+</body>
+</html>
