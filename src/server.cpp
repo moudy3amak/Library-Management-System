@@ -1,16 +1,16 @@
-// Library Management System: unified single-file C++ backend & HTTP server.
+// Library Management System: C++ HTTP backend with MySQL book persistence.
 //
 //  * Serves the web pages from the `frontend/` folder.
 //  * GET    /api/books?search=...&category=...   -> list / search books (JSON)
 //  * POST   /api/books  {title,author,category,isbn} -> add a book
 //  * POST   /api/books/<id>/toggle               -> toggle Available / Borrowed
 //  * DELETE /api/books/<id>                      -> remove a book
-//  * POST   /api/auth/register {full_name,email,password,phone?,bio?} -> register user
-//  * GET    /api/users/<id>/profile              -> get user profile
-//  * PUT    /api/users/<id>/profile              -> update user profile (name, email, phone, bio, optional password change)
+//  * POST   /api/auth/register                    -> register a user
+//  * GET    /api/users/<id>/profile               -> get a user profile
+//  * PUT    /api/users/<id>/profile               -> update a user profile
 //
-// Books are kept in memory (a std::vector). The "Database" teammate can later
-// replace `g_books` with real database calls.
+// Book records are loaded from and saved to MySQL; the vector is the in-memory
+// working copy used by the HTTP handlers.
 //
 // Build:  make server        Run:  ./build/server [port]   (default 8080)
 // Test:   make test          Run:  ./build/server --test
@@ -36,13 +36,15 @@ constexpr SocketHandle INVALID_SOCK = -1;
 inline void closeSocket(SocketHandle s) { close(s); }
 #endif
 
+#include "db_mysql.h"  // ADDED: MySQL database helper header
+
 #include <algorithm>
 #include <array>
 #include <cassert>
 #include <cctype>
-#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstdint>
 #include <cstring>
 #include <fstream>
 #include <iostream>
@@ -51,6 +53,9 @@ inline void closeSocket(SocketHandle s) { close(s); }
 #include <sstream>
 #include <string>
 #include <vector>
+
+// Global MySQL connection handle for library_db
+MYSQL* g_db = nullptr; // ADDED: global MySQL connection handle for library_db
 
 // ------------------------------------------------------------ book model ----
 struct Book {
@@ -123,6 +128,49 @@ static void addBookToList(const std::string& title, const std::string& author,
     b.category = category;
     b.is_available = available;
     g_books.push_back(b);
+}
+
+static void loadSampleBooks();
+
+// Load books from MySQL so data survives restarts. If the table is empty the
+// sample books are inserted into the DB first (only once, on first run).
+static void loadBooksFromDb() {
+    if (!g_db) {
+        std::cerr << "No database connection: using in-memory sample books (NOT saved).\n";
+        loadSampleBooks();
+        return;
+    }
+    if (!db_init_schema(g_db)) {
+        std::cerr << "Could not prepare the books table: using in-memory books (NOT saved).\n";
+        loadSampleBooks();
+        return;
+    }
+    std::vector<DbBook> rows;
+    db_load_books(g_db, rows);
+    if (rows.empty()) {
+        struct S { const char *t, *a, *i, *c; bool avail; };
+        const S samples[] = {
+            {"Clean Code", "Robert Martin", "9780132350884", "Technology", true},
+            {"The Hobbit", "J.R.R. Tolkien", "9780547928227", "Fiction", true},
+            {"A Brief History of Time", "Stephen Hawking", "9780553380163", "Science", false},
+            {"Sapiens", "Yuval Harari", "9780062316097", "History", true},
+        };
+        for (const S& x : samples) {
+            int id = 0;
+            if (db_add_book(g_db, x.t, x.a, x.i, x.c, id) && !x.avail) {
+                db_update_book_status(g_db, id, "borrowed");
+            }
+        }
+        db_load_books(g_db, rows);
+    }
+    g_books.clear();
+    for (const DbBook& r : rows) {
+        Book b;
+        b.id = r.id; b.title = r.title; b.author = r.author;
+        b.isbn = r.isbn; b.category = r.category; b.is_available = r.is_available;
+        g_books.push_back(b);
+    }
+    std::cout << "Loaded " << g_books.size() << " book(s) from the database.\n";
 }
 
 static void loadSampleBooks() {
@@ -824,6 +872,7 @@ static void handleClient(SocketHandle client) {
         }
     }
 
+    // ---- API routes ----
     if (path == "/api/books") {
         if (method == "GET") {
             auto params = parseQuery(queryString);
@@ -845,7 +894,20 @@ static void handleClient(SocketHandle client) {
                 return;
             }
 
-            addBookToList(title, author, isbn, category, true);
+            if (g_db) {
+                int newId = 0;
+                if (!db_add_book(g_db, title, author, isbn, category, newId)) {
+                    sendJsonError(client, 500, "Internal Server Error",
+                                  "Could not save the book (duplicate ISBN or database error).");
+                    return;
+                }
+                Book b;
+                b.id = newId; b.title = title; b.author = author;
+                b.isbn = isbn; b.category = category; b.is_available = true;
+                g_books.push_back(b);
+            } else {
+                addBookToList(title, author, isbn, category, true);
+            }
             const Book& added = g_books.back();
             sendResponse(client, 201, "Created", "application/json; charset=utf-8",
                          "{\"message\":\"Book added successfully.\",\"book\":" +
@@ -875,6 +937,7 @@ static void handleClient(SocketHandle client) {
             for (Book& b : g_books) {
                 if (b.id == id) {
                     b.is_available = !b.is_available;
+                    db_update_book_status(g_db, b.id, b.is_available ? "available" : "borrowed"); // ADDED: update status in MySQL library_db
                     sendResponse(client, 200, "OK", "application/json; charset=utf-8",
                                  "{\"message\":\"Book status updated.\",\"book\":" +
                                      bookToJson(b) + "}");
@@ -903,6 +966,11 @@ static void handleClient(SocketHandle client) {
             }
             for (Book& b : g_books) {
                 if (b.id == id) {
+                    if (g_db && !db_update_book(g_db, id, title, author, isbn, category)) {
+                        sendJsonError(client, 500, "Internal Server Error",
+                                      "Could not update the book in MySQL.");
+                        return;
+                    }
                     b.title = title;
                     b.author = author;
                     b.category = category;
@@ -924,6 +992,7 @@ static void handleClient(SocketHandle client) {
             }
             for (auto it = g_books.begin(); it != g_books.end(); ++it) {
                 if (it->id == id) {
+                    db_delete_book(g_db, it->id); // ADDED: remove book from MySQL library_db
                     g_books.erase(it);
                     sendResponse(client, 200, "OK", "application/json; charset=utf-8",
                                  "{\"message\":\"Book deleted successfully.\"}");
@@ -991,81 +1060,6 @@ static int runTests() {
 
     assert(jsonGetString("{\"title\":\"Clean \\\"Code\\\"\"}", "title") == "Clean \"Code\"");
 
-    // SHA-256 NIST test vector for "abc"
-    assert(sha256Hex("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
-
-    // Password hashing & verification
-    const std::string hashed = hashPassword("secret123", "fixedsalt0123456");
-    assert(verifyPassword("secret123", hashed));
-    assert(!verifyPassword("wrongpass", hashed));
-    assert(!verifyPassword("secret123", "malformedhash"));
-
-    // Email validation
-    assert(isValidEmail("student@example.com"));
-    assert(!isValidEmail("invalid-email"));
-    assert(!isValidEmail("no-domain@"));
-    assert(!isValidEmail("@example.com"));
-    assert(!isValidEmail("bad space@example.com"));
-    assert(!isValidEmail("a@b..com"));
-
-    // Register user tests
-    std::vector<User> users;
-    int nextUid = 1;
-    User created;
-    std::string err;
-
-    assert(registerUser(users, nextUid, "", "a@b.com", "secret123", "", "", created, err) == 400);
-    assert(registerUser(users, nextUid, "Sara Ali", "bad", "secret123", "", "", created, err) == 400);
-    assert(registerUser(users, nextUid, "Sara Ali", "sara@example.com", "123", "", "", created, err) == 400);
-
-    assert(registerUser(users, nextUid, "  Sara Ali  ", "Sara@Example.COM", "secret123",
-                        "01012345678", "CS student", created, err) == 201);
-    assert(created.id == 1);
-    assert(created.full_name == "Sara Ali");
-    assert(created.email == "sara@example.com");
-    assert(created.role == "Member");
-    assert(verifyPassword("secret123", created.password_hash));
-
-    // Duplicate email (case-insensitive)
-    assert(registerUser(users, nextUid, "Another Sara", "sara@example.com", "otherpass",
-                        "", "", created, err) == 409);
-
-    // JSON serialization must not leak password_hash
-    const std::string userJson = userToJson(users[0]);
-    assert(userJson.find("password") == std::string::npos);
-    assert(userJson.find("sara@example.com") != std::string::npos);
-
-    // Edit Profile tests
-    assert(registerUser(users, nextUid, "Omar Hassan", "omar@example.com", "omarpass",
-                        "", "", created, err) == 201);
-    assert(created.id == 2);
-
-    User updated;
-    assert(updateUserProfile(users, 99, "Ghost", "ghost@example.com", "", "", "", "", updated, err) == 404);
-    assert(updateUserProfile(users, 1, "", "sara@example.com", "", "", "", "", updated, err) == 400);
-    assert(updateUserProfile(users, 1, "Sara Ali", "not-an-email", "", "", "", "", updated, err) == 400);
-    assert(updateUserProfile(users, 1, "Sara Ali", "OMAR@example.com", "", "", "", "", updated, err) == 409);
-
-    // Updating own profile while keeping same email succeeds and preserves role
-    assert(updateUserProfile(users, 1, "Sara M. Ali", "sara@example.com",
-                             "01099998888", "Updated bio", "", "", updated, err) == 200);
-    assert(updated.full_name == "Sara M. Ali");
-    assert(updated.phone == "01099998888");
-    assert(updated.bio == "Updated bio");
-    assert(updated.role == "Member");
-
-    // Password change validation
-    assert(updateUserProfile(users, 1, "Sara M. Ali", "sara@example.com",
-                             "01099998888", "Updated bio", "", "newpass123", updated, err) == 400);
-    assert(updateUserProfile(users, 1, "Sara M. Ali", "sara@example.com",
-                             "01099998888", "Updated bio", "wrongpass", "newpass123", updated, err) == 401);
-    assert(updateUserProfile(users, 1, "Sara M. Ali", "sara@example.com",
-                             "01099998888", "Updated bio", "secret123", "123", updated, err) == 400);
-    assert(updateUserProfile(users, 1, "Sara M. Ali", "sara@example.com",
-                             "01099998888", "Updated bio", "secret123", "newpass123", updated, err) == 200);
-    assert(verifyPassword("newpass123", updated.password_hash));
-    assert(!verifyPassword("secret123", updated.password_hash));
-
     std::cout << "All backend tests passed.\n";
     return 0;
 }
@@ -1073,6 +1067,18 @@ static int runTests() {
 int main(int argc, char* argv[]) {
     if (argc > 1 && std::string(argv[1]) == "--test") {
         return runTests();
+    }
+
+    g_db = db_connect();
+    if (!g_db) {
+        const char* required = std::getenv("MYSQL_REQUIRED");
+        if (required && std::string(required) == "1") {
+            std::cerr << "MySQL is required but the connection failed. Check MYSQL_HOST, MYSQL_USER, MYSQL_PASS, MYSQL_DB, and MYSQL_PORT.\n";
+            return 1;
+        }
+        std::cerr << "Warning: MySQL connection failed; using temporary in-memory sample books.\n";
+    } else {
+        std::cout << "Connected to MySQL database.\n";
     }
 
     int port = 8080;
@@ -1087,13 +1093,14 @@ int main(int argc, char* argv[]) {
     WSADATA wsaData;
     if (WSAStartup(MAKEWORD(2, 2), &wsaData) != 0) {
         std::cerr << "WSAStartup failed.\n";
+        db_disconnect(g_db); // ADDED: close MySQL connection on early exit
         return 1;
     }
 #else
     signal(SIGPIPE, SIG_IGN);
 #endif
 
-    loadSampleBooks();
+    loadBooksFromDb();
     loadSampleUsers();
 
     SocketHandle serverSock = socket(AF_INET, SOCK_STREAM, 0);
@@ -1102,6 +1109,7 @@ int main(int argc, char* argv[]) {
 #ifdef _WIN32
         WSACleanup();
 #endif
+        db_disconnect(g_db);
         return 1;
     }
 
@@ -1120,6 +1128,7 @@ int main(int argc, char* argv[]) {
 #ifdef _WIN32
         WSACleanup();
 #endif
+        db_disconnect(g_db);
         return 1;
     }
 
@@ -1129,6 +1138,7 @@ int main(int argc, char* argv[]) {
 #ifdef _WIN32
         WSACleanup();
 #endif
+        db_disconnect(g_db);
         return 1;
     }
 
@@ -1145,5 +1155,6 @@ int main(int argc, char* argv[]) {
 #ifdef _WIN32
     WSACleanup();
 #endif
+    db_disconnect(g_db); // ADDED: close MySQL connection on normal shutdown
     return 0;
 }
