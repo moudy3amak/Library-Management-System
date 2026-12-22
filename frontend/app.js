@@ -329,6 +329,12 @@ async function fetchBooks(query = "", category = "") {
     }
 
     books.forEach((b) => {
+      const currentUserId = getCurrentUserId();
+      const isReserved = Boolean(b.is_reserved);
+      const reservedByMe = isReserved && currentUserId === Number(b.reserved_by);
+      const statusClass = isReserved ? "reserved" : b.is_available ? "available" : "borrowed";
+      const statusText = isReserved ? "Reserved" : b.is_available ? "Available" : "Borrowed";
+
       const card = document.createElement("div");
       card.className = "book-card";
 
@@ -340,13 +346,15 @@ async function fetchBooks(query = "", category = "") {
                     <p><strong>ISBN:</strong> ${escapeHtml(b.isbn)}</p>
                 </div>
                 <div>
-                    <span class="status ${b.is_available ? "available" : "borrowed"}">
-                        ${b.is_available ? "Available" : "Borrowed"}
+                    <span class="status ${statusClass}">
+                        ${statusText}
                     </span>
                     <div class="card-actions">
-                        <button type="button" class="action-btn toggle-btn" data-id="${Number(b.id)}">
+                        <button type="button" class="action-btn toggle-btn" data-id="${Number(b.id)}" ${isReserved && !reservedByMe ? "disabled" : ""}>
                             ${b.is_available ? "Borrow" : "Return"}
                         </button>
+                        ${b.is_available && !isReserved ? '<button type="button" class="action-btn reserve-btn">Reserve</button>' : ""}
+                        ${reservedByMe ? '<button type="button" class="action-btn cancel-reserve-btn">Cancel Reservation</button>' : ""}
                         <button type="button" class="action-btn edit-btn">
                             Edit
                         </button>
@@ -366,6 +374,15 @@ async function fetchBooks(query = "", category = "") {
       card
         .querySelector(".delete-btn")
         .addEventListener("click", () => deleteBook(b.id));
+
+      const reserveBtn = card.querySelector(".reserve-btn");
+      if (reserveBtn) {
+        reserveBtn.addEventListener("click", () => reserveBook(b.id));
+      }
+      const cancelBtn = card.querySelector(".cancel-reserve-btn");
+      if (cancelBtn) {
+        cancelBtn.addEventListener("click", () => cancelReservation(b.id));
+      }
 
       grid.appendChild(card);
     });
