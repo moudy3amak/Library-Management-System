@@ -975,6 +975,47 @@ static void handleClient(SocketHandle client) {
             return;
         }
 
+
+        const std::string cancelSuffix = "/cancel-reservation";
+        if (rest.size() > cancelSuffix.size() &&
+            rest.compare(rest.size() - cancelSuffix.size(), cancelSuffix.size(), cancelSuffix) == 0) {
+            if (method != "POST") {
+                sendJsonError(client, 405, "Method Not Allowed", "Use POST.");
+                return;
+            }
+            int id = 0;
+            if (!parsePositiveInt(rest.substr(0, rest.size() - cancelSuffix.size()), id)) {
+                sendJsonError(client, 400, "Bad Request", "Invalid book ID.");
+                return;
+            }
+            int userId = 0;
+            if (!parsePositiveInt(trim(jsonGetString(body, "user_id")), userId)) {
+                sendJsonError(client, 400, "Bad Request", "A valid user_id is required. Please log in.");
+                return;
+            }
+            for (Book& b : g_books) {
+                if (b.id != id) continue;
+                if (b.reserved_by == 0) {
+                    sendJsonError(client, 409, "Conflict", "This book is not reserved.");
+                    return;
+                }
+                if (b.reserved_by != userId) {
+                    sendJsonError(client, 403, "Forbidden", "Only the user who reserved the book can cancel it.");
+                    return;
+                }
+                if (g_db && !db_set_reservation(g_db, b.id, 0)) {
+                    sendJsonError(client, 500, "Internal Server Error", "Could not cancel the reservation.");
+                    return;
+                }
+                b.reserved_by = 0;
+                sendResponse(client, 200, "OK", "application/json; charset=utf-8",
+                    "{\"message\":\"Reservation cancelled.\",\"book\":" + bookToJson(b) + "}");
+                return;
+            }
+            sendJsonError(client, 404, "Not Found", "Book not found.");
+            return;
+        }
+
         if (rest.size() > toggleSuffix.size() &&
             rest.compare(rest.size() - toggleSuffix.size(), toggleSuffix.size(), toggleSuffix) == 0) {
             if (method != "POST" && method != "PATCH") {
