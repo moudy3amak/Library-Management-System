@@ -429,6 +429,30 @@ async function reserveBook(bookId) {
   }
 }
 
+
+async function cancelReservation(bookId) {
+  const userId = getCurrentUserId();
+  if (!userId) {
+    alert("Please log in first to cancel a reservation.");
+    return;
+  }
+  try {
+    const res = await fetch(`/api/books/${encodeURIComponent(bookId)}/cancel-reservation`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user_id: String(userId) }),
+    });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(result.error || `HTTP error: ${res.status}`);
+    }
+    handleSearch();
+  } catch (error) {
+    console.error("Cancel reservation error:", error);
+    alert(error.message || "Could not cancel the reservation. Please try again.");
+  }
+}
+
 async function editBook(book) {
   const updated = {};
   for (const field of ["title", "author", "category", "isbn"]) {
