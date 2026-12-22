@@ -1,66 +1,37 @@
 # Library Management System
 
-A C++17 HTTP backend and web frontend for managing library books. The book catalogue is persisted in MySQL. Registration and profile data remain in memory in this version and reset when the backend restarts.
-A web-based Library Management System built with a C++ HTTP backend and an HTML, CSS, and JavaScript frontend. The repository contains the main C++17 backend, a C++11 Windows-compatible backend variant, and the current Phase 2 feature work.
+A web-based Library Management System with an HTML, CSS, and JavaScript frontend, a C++17 HTTP backend, and a MySQL database for the book catalogue.
 
-## Current Features
+## Features currently available on `main`
 
-The current frontend includes:
-
-- **Home page** — project landing page.
-- **Add Book** — add a book using its title, author, category, and ISBN.
-- **View Books** — browse the collection.
+### Book catalogue
+- **Home** — project landing page.
+- **Add Book** — add a book with its title, author, category, and ISBN.
+- **View Books** — display the book collection.
 - **Search and Filter** — search by title, author, or ISBN and filter by category.
-- **Sort Books** — sort the displayed books by title (A–Z / Z–A) or author (A–Z), or restore the default order.
-- **Book Details** — open a centered details dialog for a selected book.
-- **Book Actions** — borrow/return, edit, and delete books.
-- **Register and Edit Profile pages** — frontend pages and related feature work are present; backend support is provided by the main C++17 server.
+- **Sort Books** — sort by title (A–Z / Z–A), author (A–Z), or restore the default order.
+- **Book Details** — show a selected book's details in a centered dialog.
+- **Book Actions** — edit, delete, borrow, and return books.
+- **Reservations** — reserve an available book and cancel the reservation. A book can have one reservation at a time.
 
-> **Development status:** This README describes the repository as it currently exists on the `main` branch. Features and documentation may be updated as the team completes the remaining Phase 2 work. Login/Logout, User Management/Roles, and Book Reservation/Cancel Reservation should not be considered complete unless their implementation and tests are merged.
+### User features
+- **Register** — create a member account.
+- **Edit Profile** — view and update a user's name, email, phone, bio, and optionally password.
+- **Login and Logout API** — the backend provides registration, login, and logout endpoints. A dedicated login page and complete browser-side session-token integration are not currently included.
+- **User roles** — registered accounts receive the default `Member` role. A full admin interface for managing users and changing roles is not currently included.
+
+> **Implementation notes:** This README describes the code currently merged into `main`. The book catalogue is stored in MySQL when the main backend is connected to the database. User accounts and sessions are currently kept in server memory and are reset when the backend restarts. Reservation requests currently identify the user using the `user_id` supplied by the frontend; they are not yet authorized using a verified session token.
 
 ## Technology Stack
 
 - **Frontend:** HTML5, CSS3, JavaScript.
-- **Backend:** C++ HTTP server.
-- **Build:** g++ and Make.
-- **Optional container setup:** Docker and Docker Compose.
+- **Backend:** C++17 HTTP server.
+- **Database:** MySQL 8.4.
+- **Build:** GNU Make and g++.
+- **Deployment:** Docker and Docker Compose.
 
-## Project structure
+## Project Structure
 
-- `src/server.cpp` — HTTP server and API routes.
-- `src/db_mysql.cpp` / `src/db_mysql.h` — MySQL client connection and book operations.
-- `database/schema.sql` — book catalogue schema.
-- `frontend/` — website pages and assets.
-- `Dockerfile` / `docker-compose.yml` — portable container deployment with MySQL.
-- `Makefile` — local C++ build.
-
-## Easiest setup: Docker (Windows, macOS, or Linux)
-
-This is the recommended way to run the project on another computer. Install Docker Desktop (Windows/macOS) or Docker Engine with the Compose plugin (Linux); a local C++ compiler and local MySQL installation are not required.
-
-1. Copy `.env.example` to a new file named `.env` in the project root.
-2. Change `MYSQL_ROOT_PASSWORD` and `MYSQL_PASS` in `.env` to strong passwords. Do not commit `.env` to GitHub.
-3. Open a terminal in the project root and run:
-
-   ```sh
-   docker compose up --build -d
-   ```
-
-4. Open <http://localhost:8080>.
-5. View logs with `docker compose logs -f library-server`.
-6. Stop the application with `docker compose down`. The MySQL data remains in the named Docker volume. To also erase the database volume, use `docker compose down -v` (this permanently deletes its stored data).
-
-Docker Compose starts MySQL, waits for its health check, and then starts the C++ backend. The backend is configured to fail startup rather than silently switch to temporary in-memory books if MySQL is unavailable.
-
-To use another host port, set `PORT=9090` in `.env` and recreate the services.
-
-## Local build (without Docker)
-
-Install a C++17 compiler, GNU Make, and the MySQL/MariaDB client development package for the same compiler toolchain. The MySQL client headers and libraries must match the compiler architecture and ABI; MSVC libraries cannot be linked by MinGW/MSYS2 g++ and vice versa.
-
-The Makefile detects `mysqlclient` or `mariadb` with `pkg-config`, then tries `mysql_config`. If your package is installed in a custom location, pass `MYSQL_CFLAGS` and `MYSQL_LIBS` explicitly.
-
-Example for MSYS2 UCRT64 (install the UCRT64 MariaDB client development package and `pkgconf`/`make` in that environment):
 ```text
 .
 ├── frontend/
@@ -75,7 +46,10 @@ Example for MSYS2 UCRT64 (install the UCRT64 MariaDB client development package 
 │   └── style.css
 ├── src/
 │   ├── server.cpp
-│   └── server_new.cpp
+│   ├── db_mysql.cpp
+│   └── db_mysql.h
+├── database/
+│   └── schema.sql
 ├── docs/
 │   ├── deployment.md
 │   ├── diagrams/
@@ -86,133 +60,116 @@ Example for MSYS2 UCRT64 (install the UCRT64 MariaDB client development package 
 └── README.md
 ```
 
-### Backend files
+### Backend variants
 
-- `src/server.cpp` — main C++17 backend used by the Makefile and Docker setup. It contains the broader project API and built-in test suite.
-- `src/server_new.cpp` — a separate C++11-compatible Windows backend variant for older MinGW compilers. It supports the book workflow used for local compatibility testing. It is not a replacement for all APIs in the main backend.
+- `src/server.cpp` is the main C++17 backend used by Docker and the Makefile. It contains the broader book, registration, profile, authentication, and reservation API routes.
+- `src/db_mysql.cpp` and `src/db_mysql.h` provide MySQL database operations for the book catalogue.
+- `src/server_new.cpp` is an older C++11-compatible Windows backend variant for older MinGW toolchains. It supports a narrower local book workflow and does not include all features of the main C++17 backend.
 
-## Requirements
+## Run with Docker Compose (recommended)
 
-For the main backend:
+Docker Compose starts the MySQL database and the C++ backend. A local C++ compiler and local MySQL installation are not required.
 
-- g++ with C++17 support (or a compatible C++17 compiler).
-- GNU Make (optional if compiling manually).
-- Docker Engine and Docker Compose (optional, for container deployment).
+1. Install and start Docker Desktop (Windows/macOS) or Docker Engine with the Compose plugin (Linux).
+2. Copy `.env.example` to a file named `.env` in the project root.
+3. Set strong values for `MYSQL_ROOT_PASSWORD` and `MYSQL_PASS` in `.env`. Do not commit `.env` to GitHub.
+4. From the project root, run:
 
-## Build and Run
+   ```sh
+   docker compose up --build -d
+   ```
 
-Run commands from the repository root.
+5. Open [http://localhost:8080](http://localhost:8080).
+6. Follow backend logs with:
 
-### Windows — main C++17 backend
+   ```sh
+   docker compose logs -f library-server
+   ```
 
-Using MinGW g++ and Make:
+7. Stop the services with:
 
-```powershell
+   ```sh
+   docker compose down
+   ```
+
+The MySQL data is kept in the named Docker volume. To remove the volume and permanently delete its data as well, run `docker compose down -v`.
+
+Compose waits for the MySQL health check before starting the backend. The Compose configuration sets `MYSQL_REQUIRED=1`, so the backend exits if it cannot connect to MySQL.
+
+For a different host port, set `PORT` in `.env` (for example, `PORT=9090`) and recreate the services.
+
+## Local Build (without Docker)
+
+The main backend requires:
+- A C++17-compatible compiler.
+- GNU Make.
+- MySQL-compatible client development headers and libraries built for the same compiler toolchain.
+
+Configure `MYSQL_HOST`, `MYSQL_PORT`, `MYSQL_USER`, `MYSQL_PASS`, and `MYSQL_DB`. Create the database first (for example, by running `database/schema.sql` in MySQL Workbench as an administrator), and make sure the application account has the required database permissions.
+
+Build and test:
+
+```sh
 make server
+make test
 ```
 
-Configure the local database connection with environment variables before running:
+Run on Linux/macOS:
 
-- `MYSQL_HOST` (default `127.0.0.1`)
-- `MYSQL_PORT` (default `3306`)
-- `MYSQL_USER` (default `library_app`)
-- `MYSQL_PASS` (default empty)
-- `MYSQL_DB` (default `library_db`)
-
-Create the `library_db` database first (for example, by running `database/schema.sql` in MySQL Workbench as an administrator). The configured application account then needs permission to use that database and create/modify the `books` table. For a local development server, you may set `MYSQL_REQUIRED=1` to make the backend exit if MySQL cannot be reached. Without that setting, it falls back to sample books in memory; those fallback changes are not persistent.
-.\build\server.exe 8080
+```sh
+./build/server 8080
 ```
 
-Or compile directly:
+Run on Windows:
 
 ```powershell
-if (-not (Test-Path build)) { New-Item -ItemType Directory build | Out-Null }
-g++ -std=c++17 -Wall -Wextra -O2 src/server.cpp -o build/server.exe -lws2_32
 .\build\server.exe 8080
 ```
 
-### Windows — older MinGW compiler (C++11 compatibility variant)
+### Older MinGW / C++11 compatibility server
 
-If the available compiler does not support the main C++17 backend, the compatibility server can be built from the repository root:
+For local testing with an older compiler, the separate compatibility backend can be built from the repository root:
 
 ```powershell
 g++ -std=c++11 src/server_new.cpp -o library_server.exe -lws2_32
 .\library_server.exe
 ```
 
-This compatibility variant is intended for local book-feature testing. It keeps its book data in memory, and the data is cleared when the server stops. Use the main C++17 backend for the broader project APIs.
+This variant keeps book data in memory, clears it when the server stops, and does not provide the full feature set of the main C++17 backend. Use Docker Compose or the main backend for the complete Phase 2 implementation.
 
-### Linux / macOS
-
-```sh
-make server
-./build/server 8080
-```
-
-Then open:
-
-- Home: `http://localhost:8080/`
-- Add Book: `http://localhost:8080/add-book.html`
-- View Books: `http://localhost:8080/view_books.html`
-
-Run:
-
-The main backend includes a built-in test suite:
-
-```sh
-make test
-./build/server 8080
-```
-
-On Windows, run `build/server.exe` instead of `./build/server`.
-
-## Tests
-
-`make test` runs the backend's built-in tests. Docker image creation also compiles the full MySQL-enabled backend and runs those tests during the image build.
-
-## API endpoints
-
-- `GET /api/books?search=...&category=...` — list/search/filter books.
-- `POST /api/books` — add a book (`title`, `author`, `category`, `isbn`).
-- `POST /api/books/<id>/toggle` — borrow/return a book.
-- `DELETE /api/books/<id>` — delete a book.
-- `POST /api/auth/register` — register a user (`full_name`, `email`, `password`, optional `phone`, `bio`).
-- `GET /api/users/<id>/profile` — get a user profile.
-- `PUT /api/users/<id>/profile` — update a profile, optionally changing the password.
-
-## Current data-storage limitation
-
-Books are stored in MySQL. User registration/profile records are currently stored in backend memory, not MySQL, and are reset when the backend restarts. A shared database for multiple users requires deploying the Compose stack (or equivalent backend and MySQL services) on a reachable host; running it locally on each person's computer creates separate databases.
-On Windows, if Make is unavailable:
-
-```powershell
-.\build\server.exe --test
-```
-
-## Main Book API Endpoints
+## Main API Endpoints
 
 | Method | Endpoint | Purpose |
 |---|---|---|
 | GET | `/api/books?search=...&category=...` | List, search, and filter books |
 | POST | `/api/books` | Add a book |
-| PUT | `/api/books/<id>` | Update a book |
-| DELETE | `/api/books/<id>` | Delete a book |
-| POST | `/api/books/<id>/toggle` | Borrow or return a book |
+| PUT | `/api/books/{id}` | Edit a book |
+| DELETE | `/api/books/{id}` | Delete a book |
+| POST | `/api/books/{id}/toggle` | Borrow or return a book |
+| POST | `/api/books/{id}/reserve` | Reserve an available book |
+| POST | `/api/books/{id}/cancel-reservation` | Cancel a reservation |
+| POST | `/api/auth/register` | Register a member |
+| POST | `/api/auth/login` | Log in and create a session |
+| POST | `/api/auth/logout` | Log out and remove a session |
+| GET | `/api/users/{id}/profile` | Get a user profile |
+| PUT / PATCH | `/api/users/{id}/profile` | Update a user profile |
 
-The main C++17 backend also contains the user-related API work documented in `docs/features/`.
+## Tests and GitHub Actions
+
+Run the backend's built-in test suite with `make test` (or `build/server.exe --test` on Windows after building). The current GitHub Actions workflow builds the repository as a Jekyll site; it does not replace running the C++ backend tests.
 
 ## Documentation
 
 - [Deployment Guide](docs/deployment.md)
 - [Register and Edit Profile Feature Notes](docs/features/register-and-edit-profile.md)
-- [Sequence Diagram](docs/diagrams/sequence-diagram.md)
-
 - [Sort Books Feature](docs/features/sort-books.md)
 - [Book Details Feature](docs/features/book-details.md)
+- [Sequence Diagrams](docs/diagrams/sequence-diagram.md)
+- [Class Diagram](docs/diagrams/class-diagram.md)
+- [Architecture Diagram](docs/diagrams/architecture.md)
 
-## Data and Development Notes
+## Development Notes
 
-- The current backend implementations use in-memory data for the documented local workflows; this is not evidence of persistent MySQL storage.
-- The C++11 compatibility backend has a narrower feature set than the main C++17 backend.
-- Keep feature work on separate branches and submit a Pull Request for review and merging into `main`.
-- Update this README as the remaining team features, tests, diagrams, and deployment details are completed.
+- Keep feature work on separate branches and submit Pull Requests for review and merging into `main`.
+- Update this README when new features, tests, diagrams, or deployment changes are merged.
+- Do not commit local `.env` files or database credentials.
