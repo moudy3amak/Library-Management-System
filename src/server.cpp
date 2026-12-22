@@ -1475,6 +1475,35 @@ static int runTests() {
 
     assert(jsonGetString("{\"title\":\"Clean \\\"Code\\\"\"}", "title") == "Clean \"Code\"");
 
+    // ---- users and authentication ----
+    std::vector<User> users;
+    int nextId = 1;
+    User u;
+    std::string err;
+
+    assert(registerUser(users, nextId, "Test User", "Test@Mail.com", "secret1", "", "", u, err) == 201);
+    assert(u.role == "Member" && u.email == "test@mail.com");
+    assert(u.password_hash.find("secret1") == std::string::npos);
+    assert(verifyPassword("secret1", u.password_hash));
+    assert(!verifyPassword("wrong", u.password_hash));
+
+    assert(registerUser(users, nextId, "Other", "test@mail.com", "secret1", "", "", u, err) == 409);
+    assert(registerUser(users, nextId, "Other", "bad-email", "secret1", "", "", u, err) == 400);
+    assert(registerUser(users, nextId, "Other", "a@mail.com", "123", "", "", u, err) == 400);
+    assert(registerUser(users, nextId, "", "a@mail.com", "secret1", "", "", u, err) == 400);
+
+    assert(updateUserProfile(users, 1, "New Name", "test@mail.com", "", "", "wrong", "secret2", u, err) == 401);
+    assert(updateUserProfile(users, 1, "New Name", "test@mail.com", "", "", "secret1", "secret2", u, err) == 200);
+    assert(verifyPassword("secret2", users[0].password_hash));
+    assert(updateUserProfile(users, 99, "Nobody", "n@mail.com", "", "", "", "", u, err) == 404);
+
+    createSession("abc", 1);
+    assert(findSessionByToken("abc") != nullptr);
+    assert(removeSessionByToken("abc"));
+    assert(findSessionByToken("abc") == nullptr);
+    assert(getBearerToken("Bearer xyz") == "xyz");
+    assert(getBearerToken("xyz").empty());
+
     std::cout << "All backend tests passed.\n";
     return 0;
 }

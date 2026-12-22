@@ -1,0 +1,25 @@
+name: Tests
+
+on: [push, pull_request]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      # Throwaway values, used only for the temporary test database
+      MYSQL_ROOT_PASSWORD: ci_root_password
+      MYSQL_PASS: ci_app_password
+      ADMIN_EMAIL: admin@library.local
+      ADMIN_PASSWORD: ci_admin_password
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build (runs unit tests) and start
+        run: docker compose up --build -d --wait
+
+      - name: Run API tests
+        run: python3 tests/test_api.py
+
+      - name: Show logs if something failed
+        if: failure()
+        run: docker compose logs
