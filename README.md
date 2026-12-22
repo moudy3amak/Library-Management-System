@@ -156,10 +156,18 @@ This variant keeps book data in memory, clears it when the server stops, and doe
 
 ## Tests and GitHub Actions
 
-Run the backend's built-in test suite with `make test` (or `build/server.exe --test` on Windows after building). The current GitHub Actions workflow builds the repository as a Jekyll site; it does not replace running the C++ backend tests.
+Run the backend's built-in test suite with `make test` (or `build/server.exe --test` on Windows after building). The `.github/workflows/ci.yml` workflow installs the C++/MySQL build dependencies, compiles the backend, and runs `make test` on pushes and pull requests targeting `main`.
+
+After CI succeeds on a push to `main`, the workflow can trigger a hosting provider deployment hook. To enable this step, configure the repository Actions secret `DEPLOY_WEBHOOK_URL` with the deploy-hook URL supplied by your hosting provider. Without that secret, tests still run but deployment is skipped. A green CI run alone is not proof of a live deployment.
 
 ## Documentation
 
+- [Software Requirements Specification (SRS)](docs/requirements/SRS.md)
+- [Phase 2 Project Backlog](docs/project/project-backlog.md)
+- [Phase 2 Milestones](docs/project/milestones.md)
+- [Scrum Meeting Notes Template](docs/project/scrum-meeting-notes-template.md)
+- [Use Case Diagram](docs/diagrams/use-case-diagram.md)
+- [Authentication Sequence Diagram](docs/diagrams/auth-sequence-diagram.md)
 - [Deployment Guide](docs/deployment.md)
 - [Register and Edit Profile Feature Notes](docs/features/register-and-edit-profile.md)
 - [Sort Books Feature](docs/features/sort-books.md)
