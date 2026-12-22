@@ -594,36 +594,6 @@ static void loadUsersFromDb() {
         g_users.push_back({r.id, r.full_name, r.email, r.password_hash, r.role, r.phone, r.bio});
     }
 }
-// ------------------------------------------------------ user storage ----
-static DbUser toDbUser(const User& u) {
-    return {u.id, u.full_name, u.email, u.password_hash, u.role, u.phone, u.bio};
-}
-
-// Saves a new user and takes the database id. Does nothing without MySQL.
-static bool saveNewUser(User& u) {
-    if (!g_db) return true;
-    int newId = 0;
-    if (!db_add_user(g_db, toDbUser(u), newId)) return false;
-    u.id = newId;
-    return true;
-}
-
-static void loadUsersFromDb() {
-    std::vector<DbUser> rows;
-    if (!g_db || !db_init_users(g_db) || !db_load_users(g_db, rows)) {
-        std::cerr << "Users are kept in memory only (NOT saved).\n";
-        loadSampleUsers();
-        return;
-    }
-    if (rows.empty()) {
-        loadSampleUsers();
-        for (User& u : g_users) saveNewUser(u);
-        return;
-    }
-    for (const DbUser& r : rows) {
-        g_users.push_back({r.id, r.full_name, r.email, r.password_hash, r.role, r.phone, r.bio});
-    }
-}
 
 static std::string urlDecode(const std::string& s) {
     std::string out;
@@ -810,9 +780,7 @@ static bool parsePositiveInt(const std::string& s, int& out) {
     }
 }
 
-
 // ------------------------------------------------------------------ HTTP ----
-
 static void sendResponse(SocketHandle client, int statusCode, const std::string& statusText,
                          const std::string& contentType, const std::string& body,
                          const std::string& extraHeaders = "") {
@@ -1000,13 +968,12 @@ std::string password = jsonGetString(body, "password");
             sendJsonError(client, status, statusText, error);
             return;
         }
-                if (!saveNewUser(g_users.back())) {
+        if (!saveNewUser(g_users.back())) {
             g_users.pop_back();
             sendJsonError(client, 500, "Internal Server Error", "Could not save the account.");
             return;
         }
         created = g_users.back();
-        
         sendResponse(client, 201, "Created", "application/json; charset=utf-8",
                      "{\"message\":\"Account registered successfully.\",\"user\":" +
                          userToJson(created) + "}");
@@ -1057,7 +1024,7 @@ std::string password = jsonGetString(body, "password");
                     sendJsonError(client, status, statusText, error);
                     return;
                 }
-                                if (g_db && !db_update_user(g_db, toDbUser(updated))) {
+                if (g_db && !db_update_user(g_db, toDbUser(updated))) {
                     sendJsonError(client, 500, "Internal Server Error", "Could not save the profile.");
                     return;
                 }

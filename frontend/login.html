@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - Library Management System</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="auth.js" defer></script>
+</head>
+<body>
+    <header class="navbar">
+        <h1>Library Management System</h1>
+        <nav>
+            <a href="index.html">Home</a>
+            <a href="add-book.html">Add Book</a>
+            <a href="view_books.html">View Books</a>
+            <a href="register.html">Register</a>
+            <a href="profile.html">Profile</a>
+        </nav>
+    </header>
+
+    <main class="form-container">
+        <h2>Log In</h2>
+        <form id="loginForm">
+            <label for="loginEmail">Email Address</label>
+            <input type="email" id="loginEmail" autocomplete="email" required>
+
+            <label for="loginPassword">Password</label>
+            <input type="password" id="loginPassword" autocomplete="current-password" required>
+
+            <button type="submit">Log In</button>
+            <p id="loginMessage" class="form-message" role="status"></p>
+        </form>
+    </main>
+</body>
+</html>

@@ -121,13 +121,11 @@ function initRegisterForm() {
         );
       }
 
-      if (result.user) {
-        localStorage.setItem("lms_current_user", JSON.stringify(result.user));
-      }
+      
 
       form.reset();
       showRegisterMessage(
-        `${result.message || "Account registered successfully."} (User ID: ${result.user ? result.user.id : "-"}) — You can now update your profile.`,
+        `${result.message || "Account registered successfully."} (User ID: ${result.user ? result.user.id : "-"}) — You can now log in.`,
         "success",
       );
     } catch (error) {
