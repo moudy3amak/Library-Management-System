@@ -243,3 +243,12 @@ bool db_delete_book(MYSQL* conn, int book_id) {
     return db_execute(conn, sql);
 }
 
+bool db_set_reservation(MYSQL* conn, int book_id, int user_id) {
+    if (!conn) {
+        return false;
+    }
+    std::string value = user_id > 0 ? std::to_string(user_id) : "NULL";
+    std::string sql = "UPDATE books SET reserved_by = " + value +
+        " WHERE id = " + std::to_string(book_id);
+    return db_execute(conn, sql);
+}
