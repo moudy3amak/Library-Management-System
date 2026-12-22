@@ -946,9 +946,9 @@ if (body.size() > contentLength) {
 if (path == "/api/auth/login") {
   if (method != "POST") {
       sendJsonError(client, 405, "Method Not Allowed",
-          "Use POST to register.");
-    return;
-}
+          "Use POST to log in.");
+      return;
+  }
     std::string email = toLowerCase(trim(jsonGetString(body, "email")));
 std::string password = jsonGetString(body, "password");
 
@@ -997,10 +997,10 @@ std::string password = jsonGetString(body, "password");
     // ---- API routes ----
     if (path == "/api/auth/register") {
         if (method != "POST") {
-    sendJsonError(client, 405, "Method Not Allowed",
-                  "Use POST to log in.");
-    return;
-}
+            sendJsonError(client, 405, "Method Not Allowed",
+                          "Use POST to register.");
+            return;
+        }
         const std::string fullName = jsonGetString(body, "full_name");
         const std::string email = jsonGetString(body, "email");
         const std::string password = jsonGetString(body, "password");
