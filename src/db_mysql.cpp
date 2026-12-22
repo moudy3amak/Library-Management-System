@@ -151,6 +151,7 @@ bool db_init_schema(MYSQL* conn) {
     const Col cols[] = {
         {"category", "ALTER TABLE books ADD COLUMN category VARCHAR(100) NOT NULL DEFAULT 'General'"},
         {"status",   "ALTER TABLE books ADD COLUMN status VARCHAR(50) NOT NULL DEFAULT 'available'"},
+         {"reserved_by", "ALTER TABLE books ADD COLUMN reserved_by INT NULL"},
     };
     for (const Col& c : cols) {
         std::string q = std::string("SHOW COLUMNS FROM books LIKE '") + c.name + "'";
@@ -166,7 +167,7 @@ bool db_init_schema(MYSQL* conn) {
 bool db_load_books(MYSQL* conn, std::vector<DbBook>& out) {
     out.clear();
     if (!conn) return false;
-    if (mysql_query(conn, "SELECT id, title, author, isbn, category, status FROM books ORDER BY id") != 0) {
+    if (mysql_query(conn, "SELECT id, title, author, isbn, category, status, reserved_by FROM books ORDER BY id") != 0) {
         std::cerr << "[MySQL] SELECT error: " << mysql_error(conn) << "\n";
         return false;
     }
@@ -181,6 +182,7 @@ bool db_load_books(MYSQL* conn, std::vector<DbBook>& out) {
         b.isbn         = row[3] ? row[3] : "";
         b.category     = row[4] ? row[4] : "General";
         b.is_available = !(row[5] && std::string(row[5]) == "borrowed");
+        b.reserved_by = row[6] ? std::atoi(row[6]) : 0;
         out.push_back(b);
     }
     mysql_free_result(res);
@@ -238,5 +240,15 @@ bool db_delete_book(MYSQL* conn, int book_id) {
         return false;
     }
     std::string sql = "DELETE FROM books WHERE id = " + std::to_string(book_id);
+    return db_execute(conn, sql);
+}
+
+bool db_set_reservation(MYSQL* conn, int book_id, int user_id) {
+    if (!conn) {
+        return false;
+    }
+    std::string value = user_id > 0 ? std::to_string(user_id) : "NULL";
+    std::string sql = "UPDATE books SET reserved_by = " + value +
+        " WHERE id = " + std::to_string(book_id);
     return db_execute(conn, sql);
 }

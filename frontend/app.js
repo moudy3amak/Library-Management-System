@@ -329,6 +329,12 @@ async function fetchBooks(query = "", category = "") {
     }
 
     books.forEach((b) => {
+      const currentUserId = getCurrentUserId();
+      const isReserved = Boolean(b.is_reserved);
+      const reservedByMe = isReserved && currentUserId === Number(b.reserved_by);
+      const statusClass = isReserved ? "reserved" : b.is_available ? "available" : "borrowed";
+      const statusText = isReserved ? "Reserved" : b.is_available ? "Available" : "Borrowed";
+
       const card = document.createElement("div");
       card.className = "book-card";
 
@@ -340,13 +346,15 @@ async function fetchBooks(query = "", category = "") {
                     <p><strong>ISBN:</strong> ${escapeHtml(b.isbn)}</p>
                 </div>
                 <div>
-                    <span class="status ${b.is_available ? "available" : "borrowed"}">
-                        ${b.is_available ? "Available" : "Borrowed"}
+                    <span class="status ${statusClass}">
+                        ${statusText}
                     </span>
                     <div class="card-actions">
-                        <button type="button" class="action-btn toggle-btn" data-id="${Number(b.id)}">
+                        <button type="button" class="action-btn toggle-btn" data-id="${Number(b.id)}" ${isReserved && !reservedByMe ? "disabled" : ""}>
                             ${b.is_available ? "Borrow" : "Return"}
                         </button>
+                        ${b.is_available && !isReserved ? '<button type="button" class="action-btn reserve-btn">Reserve</button>' : ""}
+                        ${reservedByMe ? '<button type="button" class="action-btn cancel-reserve-btn">Cancel Reservation</button>' : ""}
                         <button type="button" class="action-btn edit-btn">
                             Edit
                         </button>
@@ -367,6 +375,15 @@ async function fetchBooks(query = "", category = "") {
         .querySelector(".delete-btn")
         .addEventListener("click", () => deleteBook(b.id));
 
+      const reserveBtn = card.querySelector(".reserve-btn");
+      if (reserveBtn) {
+        reserveBtn.addEventListener("click", () => reserveBook(b.id));
+      }
+      const cancelBtn = card.querySelector(".cancel-reserve-btn");
+      if (cancelBtn) {
+        cancelBtn.addEventListener("click", () => cancelReservation(b.id));
+      }
+
       grid.appendChild(card);
     });
   } catch (error) {
@@ -382,16 +399,78 @@ async function fetchBooks(query = "", category = "") {
 
 async function toggleBookStatus(bookId) {
   try {
+    const userId = getCurrentUserId();
     const res = await fetch(`/api/books/${encodeURIComponent(bookId)}/toggle`, {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user_id: userId ? String(userId) : "" }),
     });
     if (!res.ok) {
-      throw new Error(`HTTP error: ${res.status}`);
+      const result = await res.json().catch(() => ({}));
+      throw new Error(result.error || `HTTP error: ${res.status}`);
     }
     handleSearch();
   } catch (error) {
     console.error("Toggle status error:", error);
-    alert("Could not update book status. Please try again.");
+    alert(error.message || "Could not update book status. Please try again.");
+  }
+}
+
+
+function getCurrentUserId() {
+  try {
+    const user = JSON.parse(localStorage.getItem("lms_current_user") || "null");
+    return user && user.id ? Number(user.id) : null;
+  } catch (error) {
+    return null;
+  }
+}
+
+
+async function reserveBook(bookId) {
+  const userId = getCurrentUserId();
+  if (!userId) {
+    alert("Please log in or register first to reserve a book.");
+    return;
+  }
+  try {
+    const res = await fetch(`/api/books/${encodeURIComponent(bookId)}/reserve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user_id: String(userId) }),
+    });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(result.error || `HTTP error: ${res.status}`);
+    }
+    handleSearch();
+  } catch (error) {
+    console.error("Reserve book error:", error);
+    alert(error.message || "Could not reserve the book. Please try again.");
+  }
+}
+
+
+async function cancelReservation(bookId) {
+  const userId = getCurrentUserId();
+  if (!userId) {
+    alert("Please log in first to cancel a reservation.");
+    return;
+  }
+  try {
+    const res = await fetch(`/api/books/${encodeURIComponent(bookId)}/cancel-reservation`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user_id: String(userId) }),
+    });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(result.error || `HTTP error: ${res.status}`);
+    }
+    handleSearch();
+  } catch (error) {
+    console.error("Cancel reservation error:", error);
+    alert(error.message || "Could not cancel the reservation. Please try again.");
   }
 }
 

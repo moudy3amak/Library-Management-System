@@ -65,6 +65,7 @@ struct Book {
     std::string isbn;
     std::string category;
     bool is_available;
+    int reserved_by = 0;
 };
 
 static std::string toLowerCase(std::string text) {
@@ -168,6 +169,7 @@ static void loadBooksFromDb() {
         Book b;
         b.id = r.id; b.title = r.title; b.author = r.author;
         b.isbn = r.isbn; b.category = r.category; b.is_available = r.is_available;
+        b.reserved_by = r.reserved_by;
         g_books.push_back(b);
     }
     std::cout << "Loaded " << g_books.size() << " book(s) from the database.\n";
@@ -678,7 +680,9 @@ static std::string bookToJson(const Book& b) {
         << "\"author\":\"" << jsonEscape(b.author) << "\","
         << "\"isbn\":\"" << jsonEscape(b.isbn) << "\","
         << "\"category\":\"" << jsonEscape(b.category) << "\","
-        << "\"is_available\":" << (b.is_available ? "true" : "false")
+        << "\"is_available\":" << (b.is_available ? "true" : "false") << ","
+        << "\"reserved_by\":" << b.reserved_by << ","
+        << "\"is_reserved\":" << (b.reserved_by != 0 ? "true" : "false")
         << "}";
     return oss.str();
 }
@@ -870,8 +874,8 @@ if (body.size() > contentLength) {
     
 if (path == "/api/auth/login") {
   if (method != "POST") {
-    sendJsonError(client, 405, "Method Not Allowed",
-                 "Use POST to register.")
+      sendJsonError(client, 405, "Method Not Allowed",
+          "Use POST to register.");
     return;
 }
     std::string email = toLowerCase(trim(jsonGetString(body, "email")));
@@ -1068,6 +1072,95 @@ std::string password = jsonGetString(body, "password");
         std::string rest = path.substr(apiPrefix.size());
         const std::string toggleSuffix = "/toggle";
 
+        const std::string reserveSuffix = "/reserve";
+        if (rest.size() > reserveSuffix.size() &&
+            rest.compare(rest.size() - reserveSuffix.size(), reserveSuffix.size(), reserveSuffix) == 0) {
+            if (method != "POST") {
+                sendJsonError(client, 405, "Method Not Allowed", "Use POST.");
+                return;
+            }
+            int id = 0;
+            if (!parsePositiveInt(rest.substr(0, rest.size() - reserveSuffix.size()), id)) {
+                sendJsonError(client, 400, "Bad Request", "Invalid book ID.");
+                return;
+            }
+            int userId = 0;
+            if (!parsePositiveInt(trim(jsonGetString(body, "user_id")), userId)) {
+                sendJsonError(client, 400, "Bad Request", "A valid user_id is required. Please log in.");
+                return;
+            }
+            bool userExists = false;
+            for (const User& u : g_users) {
+                if (u.id == userId) { userExists = true; break; }
+            }
+            if (!userExists) {
+                sendJsonError(client, 404, "Not Found", "User not found.");
+                return;
+            }
+            for (Book& b : g_books) {
+                if (b.id != id) continue;
+                if (!b.is_available) {
+                    sendJsonError(client, 409, "Conflict", "Only available books can be reserved.");
+                    return;
+                }
+                if (b.reserved_by != 0) {
+                    sendJsonError(client, 409, "Conflict", "This book is already reserved.");
+                    return;
+                }
+                if (g_db && !db_set_reservation(g_db, b.id, userId)) {
+                    sendJsonError(client, 500, "Internal Server Error", "Could not save the reservation.");
+                    return;
+                }
+                b.reserved_by = userId;
+                sendResponse(client, 200, "OK", "application/json; charset=utf-8",
+                    "{\"message\":\"Book reserved.\",\"book\":" + bookToJson(b) + "}");
+                return;
+            }
+            sendJsonError(client, 404, "Not Found", "Book not found.");
+            return;
+        }
+
+
+        const std::string cancelSuffix = "/cancel-reservation";
+        if (rest.size() > cancelSuffix.size() &&
+            rest.compare(rest.size() - cancelSuffix.size(), cancelSuffix.size(), cancelSuffix) == 0) {
+            if (method != "POST") {
+                sendJsonError(client, 405, "Method Not Allowed", "Use POST.");
+                return;
+            }
+            int id = 0;
+            if (!parsePositiveInt(rest.substr(0, rest.size() - cancelSuffix.size()), id)) {
+                sendJsonError(client, 400, "Bad Request", "Invalid book ID.");
+                return;
+            }
+            int userId = 0;
+            if (!parsePositiveInt(trim(jsonGetString(body, "user_id")), userId)) {
+                sendJsonError(client, 400, "Bad Request", "A valid user_id is required. Please log in.");
+                return;
+            }
+            for (Book& b : g_books) {
+                if (b.id != id) continue;
+                if (b.reserved_by == 0) {
+                    sendJsonError(client, 409, "Conflict", "This book is not reserved.");
+                    return;
+                }
+                if (b.reserved_by != userId) {
+                    sendJsonError(client, 403, "Forbidden", "Only the user who reserved the book can cancel it.");
+                    return;
+                }
+                if (g_db && !db_set_reservation(g_db, b.id, 0)) {
+                    sendJsonError(client, 500, "Internal Server Error", "Could not cancel the reservation.");
+                    return;
+                }
+                b.reserved_by = 0;
+                sendResponse(client, 200, "OK", "application/json; charset=utf-8",
+                    "{\"message\":\"Reservation cancelled.\",\"book\":" + bookToJson(b) + "}");
+                return;
+            }
+            sendJsonError(client, 404, "Not Found", "Book not found.");
+            return;
+        }
+
         if (rest.size() > toggleSuffix.size() &&
             rest.compare(rest.size() - toggleSuffix.size(), toggleSuffix.size(), toggleSuffix) == 0) {
             if (method != "POST" && method != "PATCH") {
@@ -1081,11 +1174,22 @@ std::string password = jsonGetString(body, "password");
             }
             for (Book& b : g_books) {
                 if (b.id == id) {
+                    if (b.is_available && b.reserved_by != 0) {
+                        int uid = 0;
+                        if (!parsePositiveInt(trim(jsonGetString(body, "user_id")), uid) ||
+                            uid != b.reserved_by) {
+                            sendJsonError(client, 409, "Conflict",
+                                "This book is reserved by another user.");
+                            return;
+                        }
+                        b.reserved_by = 0;
+                        db_set_reservation(g_db, b.id, 0);
+                    }
                     b.is_available = !b.is_available;
-                    db_update_book_status(g_db, b.id, b.is_available ? "available" : "borrowed"); // ADDED: update status in MySQL library_db
+                    db_update_book_status(g_db, b.id, b.is_available ? "available" : "borrowed");
                     sendResponse(client, 200, "OK", "application/json; charset=utf-8",
-                                 "{\"message\":\"Book status updated.\",\"book\":" +
-                                     bookToJson(b) + "}");
+                        "{\"message\":\"Book status updated.\",\"book\":" +
+                        bookToJson(b) + "}");
                     return;
                 }
             }
