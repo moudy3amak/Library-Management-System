@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Edit Profile - Library Management System</title>
     <link rel="stylesheet" href="style.css">
+    <script src="auth.js" defer></script>
     <script src="app.js" defer></script>
 </head>
 <body>
@@ -23,7 +24,7 @@
         <h2>Edit Profile</h2>
         <p class="form-subtitle">Update your account details or change your password.</p>
 
-        <div class="profile-loader">
+        <div class="profile-loader" style="display: none;">
             <label for="profileUserId">Account ID</label>
             <div class="profile-loader-row">
                 <input type="number" id="profileUserId" min="1" value="1">

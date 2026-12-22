@@ -564,6 +564,59 @@ static int updateUserProfile(std::vector<User>& users, int id,
     return 200;
 }
 
+// ------------------------------------------------------ user storage ----
+static DbUser toDbUser(const User& u) {
+    return {u.id, u.full_name, u.email, u.password_hash, u.role, u.phone, u.bio};
+}
+
+// Saves a new user and takes the database id. Does nothing without MySQL.
+static bool saveNewUser(User& u) {
+    if (!g_db) return true;
+    int newId = 0;
+    if (!db_add_user(g_db, toDbUser(u), newId)) return false;
+    u.id = newId;
+    return true;
+}
+
+static void loadUsersFromDb() {
+    std::vector<DbUser> rows;
+    if (!g_db || !db_init_users(g_db) || !db_load_users(g_db, rows)) {
+        std::cerr << "Users are kept in memory only (NOT saved).\n";
+        loadSampleUsers();
+        return;
+    }
+    if (rows.empty()) {
+        loadSampleUsers();
+        for (User& u : g_users) saveNewUser(u);
+        return;
+    }
+    for (const DbUser& r : rows) {
+        g_users.push_back({r.id, r.full_name, r.email, r.password_hash, r.role, r.phone, r.bio});
+    }
+}
+
+// Creates the first admin from ADMIN_EMAIL / ADMIN_PASSWORD if there is none.
+static void ensureAdmin() {
+    for (const User& u : g_users) {
+        if (u.role == "Admin") return;
+    }
+    const char* email = std::getenv("ADMIN_EMAIL");
+    const char* password = std::getenv("ADMIN_PASSWORD");
+    if (!email || !*email || !password || !*password) {
+        std::cerr << "No admin yet: set ADMIN_EMAIL and ADMIN_PASSWORD.\n";
+        return;
+    }
+    User created;
+    std::string error;
+    if (registerUser(g_users, g_nextUserId, "Library Admin", email, password,
+                     "", "", created, error) != 201) {
+        std::cerr << "Could not create the admin: " << error << "\n";
+        return;
+    }
+    g_users.back().role = "Admin";
+    if (!saveNewUser(g_users.back())) g_users.pop_back();
+}
+
 static std::string urlDecode(const std::string& s) {
     std::string out;
     for (std::size_t i = 0; i < s.size(); ++i) {
@@ -778,6 +831,24 @@ static void sendJsonError(SocketHandle client, int statusCode, const std::string
                  "{\"error\":\"" + jsonEscape(message) + "\"}");
 }
 
+// Returns the logged-in user, or sends a 401 and returns nullptr.
+static User* requireUser(SocketHandle client, const std::string& authorizationHeader) {
+    Session* session = findSessionByToken(getBearerToken(authorizationHeader));
+    User* user = session ? findUserById(g_users, session->user_id) : nullptr;
+    if (!user) sendJsonError(client, 401, "Unauthorized", "Please log in.");
+    return user;
+}
+
+static bool requireStaff(SocketHandle client, const std::string& authorizationHeader) {
+    User* me = requireUser(client, authorizationHeader);
+    if (!me) return false;
+    if (me->role != "Admin" && me->role != "Librarian") {
+        sendJsonError(client, 403, "Forbidden", "Only librarians and admins can manage books.");
+        return false;
+    }
+    return true;
+}
+
 static bool isSafePath(const std::string& path) {
     if (path.find("..") != std::string::npos) return false;
     if (path.find('\\') != std::string::npos) return false;
@@ -915,6 +986,14 @@ std::string password = jsonGetString(body, "password");
     
     
     
+    if (path == "/api/auth/me") {
+        User* me = requireUser(client, authorizationHeader);
+        if (!me) return;
+        sendResponse(client, 200, "OK", "application/json; charset=utf-8",
+                     "{\"user\":" + userToJson(*me) + "}");
+        return;
+    }
+
     // ---- API routes ----
     if (path == "/api/auth/register") {
         if (method != "POST") {
@@ -937,9 +1016,94 @@ std::string password = jsonGetString(body, "password");
             sendJsonError(client, status, statusText, error);
             return;
         }
+        if (!saveNewUser(g_users.back())) {
+            g_users.pop_back();
+            sendJsonError(client, 500, "Internal Server Error", "Could not save the account.");
+            return;
+        }
+        created = g_users.back();
         sendResponse(client, 201, "Created", "application/json; charset=utf-8",
                      "{\"message\":\"Account registered successfully.\",\"user\":" +
                          userToJson(created) + "}");
+        return;
+    }
+
+    // ---- Admin: user management ----
+    const std::string adminUsers = "/api/admin/users";
+    if (path == adminUsers || path.rfind(adminUsers + "/", 0) == 0) {
+        User* me = requireUser(client, authorizationHeader);
+        if (!me) return;
+        if (me->role != "Admin") {
+            sendJsonError(client, 403, "Forbidden", "Admins only.");
+            return;
+        }
+
+        if (path == adminUsers && method == "GET") {
+            std::string list;
+            for (const User& u : g_users) {
+                if (!list.empty()) list += ",";
+                list += userToJson(u);
+            }
+            sendResponse(client, 200, "OK", "application/json; charset=utf-8",
+                         "{\"users\":[" + list + "]}");
+            return;
+        }
+
+        std::string rest = path.size() > adminUsers.size() ? path.substr(adminUsers.size() + 1) : "";
+        const std::string roleSuffix = "/role";
+        const bool isRole = rest.size() > roleSuffix.size() &&
+            rest.compare(rest.size() - roleSuffix.size(), roleSuffix.size(), roleSuffix) == 0;
+        if (isRole) rest.erase(rest.size() - roleSuffix.size());
+
+        int id = 0;
+        User* target = parsePositiveInt(rest, id) ? findUserById(g_users, id) : nullptr;
+        if (!target) {
+            sendJsonError(client, 404, "Not Found", "User not found.");
+            return;
+        }
+        // Blocking self-changes means there is always at least one admin.
+        if (target->id == me->id) {
+            sendJsonError(client, 409, "Conflict", "You cannot change your own role or delete yourself.");
+            return;
+        }
+
+        if (isRole && method == "PUT") {
+            const std::string role = jsonGetString(body, "role");
+            if (role != "Admin" && role != "Librarian" && role != "Member") {
+                sendJsonError(client, 400, "Bad Request", "Role must be Admin, Librarian, or Member.");
+                return;
+            }
+            User changed = *target;
+            changed.role = role;
+            if (g_db && !db_update_user(g_db, toDbUser(changed))) {
+                sendJsonError(client, 500, "Internal Server Error", "Could not save the role.");
+                return;
+            }
+            target->role = role;
+            sendResponse(client, 200, "OK", "application/json; charset=utf-8",
+                         "{\"user\":" + userToJson(*target) + "}");
+            return;
+        }
+
+        if (!isRole && method == "DELETE") {
+            if (g_db && !db_delete_user(g_db, id)) {
+                sendJsonError(client, 500, "Internal Server Error", "Could not delete the user.");
+                return;
+            }
+            for (Book& b : g_books) {
+                if (b.reserved_by != id) continue;
+                b.reserved_by = 0;
+                if (g_db) db_set_reservation(g_db, b.id, 0);
+            }
+            g_sessions.erase(std::remove_if(g_sessions.begin(), g_sessions.end(),
+                [id](const Session& s) { return s.user_id == id; }), g_sessions.end());
+            g_users.erase(g_users.begin() + (target - g_users.data()));
+            sendResponse(client, 200, "OK", "application/json; charset=utf-8",
+                         "{\"message\":\"User deleted.\"}");
+            return;
+        }
+
+        sendJsonError(client, 405, "Method Not Allowed", "Unsupported user operation.");
         return;
     }
 
@@ -952,6 +1116,13 @@ std::string password = jsonGetString(body, "password");
             int userId = 0;
             if (!parsePositiveInt(rest.substr(0, rest.size() - profileSuffix.size()), userId)) {
                 sendJsonError(client, 400, "Bad Request", "Invalid user ID.");
+                return;
+            }
+
+            User* me = requireUser(client, authorizationHeader);
+            if (!me) return;
+            if (me->id != userId) {
+                sendJsonError(client, 403, "Forbidden", "You can only access your own profile.");
                 return;
             }
 
@@ -985,6 +1156,10 @@ std::string password = jsonGetString(body, "password");
                     else if (status == 404) statusText = "Not Found";
                     else if (status == 409) statusText = "Conflict";
                     sendJsonError(client, status, statusText, error);
+                    return;
+                }
+                if (g_db && !db_update_user(g_db, toDbUser(updated))) {
+                    sendJsonError(client, 500, "Internal Server Error", "Could not save the profile.");
                     return;
                 }
 
@@ -1032,6 +1207,7 @@ std::string password = jsonGetString(body, "password");
             return;
         }
         if (method == "POST") {
+            if (!requireStaff(client, authorizationHeader)) return;
             const std::string title = trim(jsonGetString(body, "title"));
             const std::string author = trim(jsonGetString(body, "author"));
             const std::string category = trim(jsonGetString(body, "category"));
@@ -1084,19 +1260,9 @@ std::string password = jsonGetString(body, "password");
                 sendJsonError(client, 400, "Bad Request", "Invalid book ID.");
                 return;
             }
-            int userId = 0;
-            if (!parsePositiveInt(trim(jsonGetString(body, "user_id")), userId)) {
-                sendJsonError(client, 400, "Bad Request", "A valid user_id is required. Please log in.");
-                return;
-            }
-            bool userExists = false;
-            for (const User& u : g_users) {
-                if (u.id == userId) { userExists = true; break; }
-            }
-            if (!userExists) {
-                sendJsonError(client, 404, "Not Found", "User not found.");
-                return;
-            }
+            User* me = requireUser(client, authorizationHeader);
+            if (!me) return;
+            const int userId = me->id;
             for (Book& b : g_books) {
                 if (b.id != id) continue;
                 if (!b.is_available) {
@@ -1133,11 +1299,9 @@ std::string password = jsonGetString(body, "password");
                 sendJsonError(client, 400, "Bad Request", "Invalid book ID.");
                 return;
             }
-            int userId = 0;
-            if (!parsePositiveInt(trim(jsonGetString(body, "user_id")), userId)) {
-                sendJsonError(client, 400, "Bad Request", "A valid user_id is required. Please log in.");
-                return;
-            }
+            User* me = requireUser(client, authorizationHeader);
+            if (!me) return;
+            const int userId = me->id;
             for (Book& b : g_books) {
                 if (b.id != id) continue;
                 if (b.reserved_by == 0) {
@@ -1172,12 +1336,12 @@ std::string password = jsonGetString(body, "password");
                 sendJsonError(client, 400, "Bad Request", "Invalid book ID.");
                 return;
             }
+            User* me = requireUser(client, authorizationHeader);
+            if (!me) return;
             for (Book& b : g_books) {
                 if (b.id == id) {
                     if (b.is_available && b.reserved_by != 0) {
-                        int uid = 0;
-                        if (!parsePositiveInt(trim(jsonGetString(body, "user_id")), uid) ||
-                            uid != b.reserved_by) {
+                        if (me->id != b.reserved_by) {
                             sendJsonError(client, 409, "Conflict",
                                 "This book is reserved by another user.");
                             return;
@@ -1198,6 +1362,7 @@ std::string password = jsonGetString(body, "password");
         }
 
         if (method == "PUT") {
+            if (!requireStaff(client, authorizationHeader)) return;
             int id = 0;
             if (!parsePositiveInt(rest, id)) {
                 sendJsonError(client, 400, "Bad Request", "Invalid book ID.");
@@ -1234,6 +1399,7 @@ std::string password = jsonGetString(body, "password");
         }
 
         if (method == "DELETE") {
+            if (!requireStaff(client, authorizationHeader)) return;
             int id = 0;
             if (!parsePositiveInt(rest, id)) {
                 sendJsonError(client, 400, "Bad Request", "Invalid book ID.");
@@ -1309,6 +1475,35 @@ static int runTests() {
 
     assert(jsonGetString("{\"title\":\"Clean \\\"Code\\\"\"}", "title") == "Clean \"Code\"");
 
+    // ---- users and authentication ----
+    std::vector<User> users;
+    int nextId = 1;
+    User u;
+    std::string err;
+
+    assert(registerUser(users, nextId, "Test User", "Test@Mail.com", "secret1", "", "", u, err) == 201);
+    assert(u.role == "Member" && u.email == "test@mail.com");
+    assert(u.password_hash.find("secret1") == std::string::npos);
+    assert(verifyPassword("secret1", u.password_hash));
+    assert(!verifyPassword("wrong", u.password_hash));
+
+    assert(registerUser(users, nextId, "Other", "test@mail.com", "secret1", "", "", u, err) == 409);
+    assert(registerUser(users, nextId, "Other", "bad-email", "secret1", "", "", u, err) == 400);
+    assert(registerUser(users, nextId, "Other", "a@mail.com", "123", "", "", u, err) == 400);
+    assert(registerUser(users, nextId, "", "a@mail.com", "secret1", "", "", u, err) == 400);
+
+    assert(updateUserProfile(users, 1, "New Name", "test@mail.com", "", "", "wrong", "secret2", u, err) == 401);
+    assert(updateUserProfile(users, 1, "New Name", "test@mail.com", "", "", "secret1", "secret2", u, err) == 200);
+    assert(verifyPassword("secret2", users[0].password_hash));
+    assert(updateUserProfile(users, 99, "Nobody", "n@mail.com", "", "", "", "", u, err) == 404);
+
+    createSession("abc", 1);
+    assert(findSessionByToken("abc") != nullptr);
+    assert(removeSessionByToken("abc"));
+    assert(findSessionByToken("abc") == nullptr);
+    assert(getBearerToken("Bearer xyz") == "xyz");
+    assert(getBearerToken("xyz").empty());
+
     std::cout << "All backend tests passed.\n";
     return 0;
 }
@@ -1350,7 +1545,8 @@ int main(int argc, char* argv[]) {
 #endif
 
     loadBooksFromDb();
-    loadSampleUsers();
+    loadUsersFromDb();
+    ensureAdmin();
 
     SocketHandle serverSock = socket(AF_INET, SOCK_STREAM, 0);
     if (serverSock == INVALID_SOCK) {
