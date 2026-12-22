@@ -399,16 +399,20 @@ async function fetchBooks(query = "", category = "") {
 
 async function toggleBookStatus(bookId) {
   try {
+    const userId = getCurrentUserId();
     const res = await fetch(`/api/books/${encodeURIComponent(bookId)}/toggle`, {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user_id: userId ? String(userId) : "" }),
     });
     if (!res.ok) {
-      throw new Error(`HTTP error: ${res.status}`);
+      const result = await res.json().catch(() => ({}));
+      throw new Error(result.error || `HTTP error: ${res.status}`);
     }
     handleSearch();
   } catch (error) {
     console.error("Toggle status error:", error);
-    alert("Could not update book status. Please try again.");
+    alert(error.message || "Could not update book status. Please try again.");
   }
 }
 
