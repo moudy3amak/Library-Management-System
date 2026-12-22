@@ -395,6 +395,16 @@ async function toggleBookStatus(bookId) {
   }
 }
 
+
+function getCurrentUserId() {
+  try {
+    const user = JSON.parse(localStorage.getItem("lms_current_user") || "null");
+    return user && user.id ? Number(user.id) : null;
+  } catch (error) {
+    return null;
+  }
+}
+
 async function editBook(book) {
   const updated = {};
   for (const field of ["title", "author", "category", "isbn"]) {
