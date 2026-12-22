@@ -252,3 +252,60 @@ bool db_set_reservation(MYSQL* conn, int book_id, int user_id) {
         " WHERE id = " + std::to_string(book_id);
     return db_execute(conn, sql);
 }
+bool db_init_users(MYSQL* conn) {
+    return db_execute(conn,
+        "CREATE TABLE IF NOT EXISTS users ("
+        "id INT AUTO_INCREMENT PRIMARY KEY,"
+        "full_name VARCHAR(80) NOT NULL,"
+        "email VARCHAR(120) NOT NULL UNIQUE,"
+        "password_hash VARCHAR(100) NOT NULL,"
+        "role VARCHAR(20) NOT NULL DEFAULT 'Member',"
+        "phone VARCHAR(30) NOT NULL DEFAULT '',"
+        "bio VARCHAR(300) NOT NULL DEFAULT ''"
+        ") CHARACTER SET utf8mb4");
+}
+
+bool db_load_users(MYSQL* conn, std::vector<DbUser>& out) {
+    out.clear();
+    if (!db_execute(conn, "SELECT id, full_name, email, password_hash, role, phone, bio "
+                          "FROM users ORDER BY id")) return false;
+    MYSQL_RES* res = mysql_store_result(conn);
+    if (!res) return false;
+    MYSQL_ROW row;
+    while ((row = mysql_fetch_row(res)) != nullptr) {
+        DbUser u;
+        u.id = std::atoi(row[0]);
+        u.full_name = row[1];
+        u.email = row[2];
+        u.password_hash = row[3];
+        u.role = row[4];
+        u.phone = row[5];
+        u.bio = row[6];
+        out.push_back(u);
+    }
+    mysql_free_result(res);
+    return true;
+}
+
+bool db_add_user(MYSQL* conn, const DbUser& u, int& new_id) {
+    if (!conn) return false;
+    std::string sql = "INSERT INTO users (full_name, email, password_hash, role, phone, bio) VALUES ('" +
+        escape_sql(conn, u.full_name) + "', '" + escape_sql(conn, u.email) + "', '" +
+        escape_sql(conn, u.password_hash) + "', '" + escape_sql(conn, u.role) + "', '" +
+        escape_sql(conn, u.phone) + "', '" + escape_sql(conn, u.bio) + "')";
+    if (!db_execute(conn, sql)) return false;
+    new_id = static_cast<int>(mysql_insert_id(conn));
+    return true;
+}
+
+bool db_update_user(MYSQL* conn, const DbUser& u) {
+    if (!conn) return false;
+    std::string sql = "UPDATE users SET full_name = '" + escape_sql(conn, u.full_name) +
+        "', email = '" + escape_sql(conn, u.email) +
+        "', password_hash = '" + escape_sql(conn, u.password_hash) +
+        "', role = '" + escape_sql(conn, u.role) +
+        "', phone = '" + escape_sql(conn, u.phone) +
+        "', bio = '" + escape_sql(conn, u.bio) +
+        "' WHERE id = " + std::to_string(u.id);
+    return db_execute(conn, sql);
+}
