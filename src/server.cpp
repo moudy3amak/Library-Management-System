@@ -207,6 +207,73 @@ struct User {
 static std::vector<User> g_users;
 static int g_nextUserId = 1;
 
+// ---------------------------------------------------------- sessions ----
+struct Session {
+    std::string token;
+    int user_id;
+};
+
+static std::vector<Session> g_sessions;
+
+static std::string generateSessionToken() {
+    static constexpr char chars[] = "0123456789abcdef";
+
+    std::random_device rd;
+    std::mt19937_64 gen(rd());
+    std::uniform_int_distribution<std::uint64_t> dist;
+
+    std::string token;
+
+    for (int i = 0; i < 4; ++i) {
+        std::uint64_t value = dist(gen);
+
+        for (int j = 0; j < 16; ++j) {
+            token += chars[(value >> (j * 4)) & 0x0f];
+        }
+    }
+
+    return token;
+}
+
+static void createSession(const std::string& token, int userId) {
+    g_sessions.push_back({token, userId});
+}
+
+static Session* findSessionByToken(const std::string& token) {
+    for (Session& session : g_sessions) {
+        if (session.token == token) {
+            return &session;
+        }
+    }
+    return nullptr;
+}
+
+static bool removeSessionByToken(const std::string& token) {
+    auto it = std::remove_if(
+        g_sessions.begin(),
+        g_sessions.end(),
+        [&token](const Session& session) {
+            return session.token == token;
+        }
+    );
+
+    if (it == g_sessions.end()) {
+        return false;
+    }
+
+    g_sessions.erase(it, g_sessions.end());
+    return true;
+}
+
+static std::string getBearerToken(const std::string& authorizationHeader) {
+    const std::string prefix = "Bearer ";
+
+    if (authorizationHeader.rfind(prefix, 0) != 0) {
+        return "";
+    }
+
+    return trim(authorizationHeader.substr(prefix.size()));
+}
 static std::uint32_t sha256RightRotate(std::uint32_t value, unsigned int shift) {
     return (value >> shift) | (value << (32u - shift));
 }
@@ -746,35 +813,45 @@ static void handleClient(SocketHandle client) {
     }
 
     std::size_t contentLength = 0;
-    std::string headerLine;
-    while (std::getline(headerStream, headerLine)) {
-        if (!headerLine.empty() && headerLine.back() == '\r') headerLine.pop_back();
-        std::size_t colon = headerLine.find(':');
-        if (colon == std::string::npos) continue;
-        std::string name = toLowerCase(trim(headerLine.substr(0, colon)));
-        std::string val = trim(headerLine.substr(colon + 1));
-        if (name == "content-length") {
-            try {
-                contentLength = static_cast<std::size_t>(std::stoul(val));
-            } catch (...) {
-                contentLength = 0;
-            }
+std::string authorizationHeader;
+std::string headerLine;
+
+while (std::getline(headerStream, headerLine)) {
+    if (!headerLine.empty() && headerLine.back() == '\r') {
+        headerLine.pop_back();
+    }
+
+    std::size_t colon = headerLine.find(':');
+    if (colon == std::string::npos) continue;
+
+    std::string name = toLowerCase(trim(headerLine.substr(0, colon)));
+    std::string val = trim(headerLine.substr(colon + 1));
+
+    if (name == "content-length") {
+        try {
+            contentLength = static_cast<std::size_t>(std::stoul(val));
+        } catch (...) {
+            contentLength = 0;
         }
+    } else if (name == "authorization") {
+        authorizationHeader = val;
     }
+}
 
-    if (contentLength > 1048576) {
-        sendJsonError(client, 413, "Payload Too Large", "Request body too large.");
-        return;
-    }
+if (contentLength > 1048576) {
+    sendJsonError(client, 413, "Payload Too Large", "Request body too large.");
+    return;
+}
 
-    while (body.size() < contentLength) {
-        int n = recv(client, buffer, sizeof(buffer), 0);
-        if (n <= 0) break;
-        body.append(buffer, static_cast<std::size_t>(n));
-    }
-    if (body.size() > contentLength) {
-        body.resize(contentLength);
-    }
+while (body.size() < contentLength) {
+    int n = recv(client, buffer, sizeof(buffer), 0);
+    if (n <= 0) break;
+    body.append(buffer, static_cast<std::size_t>(n));
+}
+
+if (body.size() > contentLength) {
+    body.resize(contentLength);
+}
 
     std::string path = target;
     std::string queryString;
@@ -789,12 +866,58 @@ static void handleClient(SocketHandle client) {
         return;
     }
 
+   
+    
+if (path == "/api/auth/login") {
+  if (method != "POST") {
+    sendJsonError(client, 405, "Method Not Allowed",
+                 "Use POST to register.")
+    return;
+}
+    std::string email = toLowerCase(trim(jsonGetString(body, "email")));
+std::string password = jsonGetString(body, "password");
+
+    std::transform(email.begin(), email.end(), email.begin(),
+        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+
+    auto userIt = std::find_if(g_users.begin(), g_users.end(),
+        [&](const User& user) {
+            std::string userEmail = user.email;
+            std::transform(userEmail.begin(), userEmail.end(), userEmail.begin(),
+                [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            return userEmail == email;
+        });
+
+    if (userIt == g_users.end() ||
+        !verifyPassword(password, userIt->password_hash)) {
+        sendJsonError(client, 401, "Unauthorized",
+              "Invalid email or password.");
+        return;
+    }
+
+    std::string token = generateSessionToken();
+    createSession(token, userIt->id);
+
+    std::string response =
+        "{\"message\":\"Login successful\","
+        "\"token\":\"" + jsonEscape(token) + "\","
+        "\"user\":" + userToJson(*userIt) + "}";
+
+    sendResponse(client, 200, "OK",
+             "application/json; charset=utf-8", response);
+    return;
+}
+
+    
+    
+    
     // ---- API routes ----
     if (path == "/api/auth/register") {
         if (method != "POST") {
-            sendJsonError(client, 405, "Method Not Allowed", "Use POST to register an account.");
-            return;
-        }
+    sendJsonError(client, 405, "Method Not Allowed",
+                  "Use POST to log in.");
+    return;
+}
         const std::string fullName = jsonGetString(body, "full_name");
         const std::string email = jsonGetString(body, "email");
         const std::string password = jsonGetString(body, "password");
@@ -871,6 +994,28 @@ static void handleClient(SocketHandle client) {
             return;
         }
     }
+
+
+    if (path == "/api/auth/logout") {
+    if (method != "POST") {
+        sendJsonError(client, 405, "Method Not Allowed",
+                      "Use POST to log out.");
+        return;
+    }
+
+    std::string token = getBearerToken(authorizationHeader);
+
+    if (token.empty() || !removeSessionByToken(token)) {
+        sendJsonError(client, 401, "Unauthorized",
+                      "Invalid or expired session.");
+        return;
+    }
+
+    sendResponse(client, 200, "OK",
+                 "application/json; charset=utf-8",
+                 "{\"message\":\"Logout successful.\"}");
+    return;
+}
 
     // ---- API routes ----
     if (path == "/api/books") {
