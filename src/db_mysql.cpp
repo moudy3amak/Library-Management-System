@@ -252,6 +252,7 @@ bool db_set_reservation(MYSQL* conn, int book_id, int user_id) {
         " WHERE id = " + std::to_string(book_id);
     return db_execute(conn, sql);
 }
+
 bool db_init_users(MYSQL* conn) {
     return db_execute(conn,
         "CREATE TABLE IF NOT EXISTS users ("
@@ -308,4 +309,8 @@ bool db_update_user(MYSQL* conn, const DbUser& u) {
         "', bio = '" + escape_sql(conn, u.bio) +
         "' WHERE id = " + std::to_string(u.id);
     return db_execute(conn, sql);
+}
+
+bool db_delete_user(MYSQL* conn, int user_id) {
+    return db_execute(conn, "DELETE FROM users WHERE id = " + std::to_string(user_id));
 }

@@ -35,7 +35,7 @@ function initAddBookForm() {
     showMessage("Sending book details...", "info");
 
     try {
-      const response = await fetch("/api/books", {
+      const response = await authFetch("/api/books", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(book),
@@ -121,8 +121,6 @@ function initRegisterForm() {
         );
       }
 
-      
-
       form.reset();
       showRegisterMessage(
         `${result.message || "Account registered successfully."} (User ID: ${result.user ? result.user.id : "-"}) — You can now log in.`,
@@ -169,7 +167,7 @@ function initProfilePage() {
   async function loadProfile(id) {
     showProfileMessage("Loading profile...", "info");
     try {
-      const response = await fetch(`/api/users/${encodeURIComponent(id)}/profile`);
+      const response = await authFetch(`/api/users/${encodeURIComponent(id)}/profile`);
       const result = await response.json().catch(() => ({}));
       if (!response.ok || !result.user) {
         if (meta) meta.style.display = "none";
@@ -244,7 +242,7 @@ function initProfilePage() {
     showProfileMessage("Updating profile...", "info");
 
     try {
-      const response = await fetch(`/api/users/${encodeURIComponent(activeUserId)}/profile`, {
+      const response = await authFetch(`/api/users/${encodeURIComponent(activeUserId)}/profile`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -382,6 +380,10 @@ async function fetchBooks(query = "", category = "") {
         cancelBtn.addEventListener("click", () => cancelReservation(b.id));
       }
 
+      if (!isStaff()) {
+        card.querySelectorAll(".edit-btn, .delete-btn").forEach((btn) => btn.remove());
+      }
+
       grid.appendChild(card);
     });
   } catch (error) {
@@ -398,7 +400,7 @@ async function fetchBooks(query = "", category = "") {
 async function toggleBookStatus(bookId) {
   try {
     const userId = getCurrentUserId();
-    const res = await fetch(`/api/books/${encodeURIComponent(bookId)}/toggle`, {
+    const res = await authFetch(`/api/books/${encodeURIComponent(bookId)}/toggle`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ user_id: userId ? String(userId) : "" }),
@@ -432,7 +434,7 @@ async function reserveBook(bookId) {
     return;
   }
   try {
-    const res = await fetch(`/api/books/${encodeURIComponent(bookId)}/reserve`, {
+    const res = await authFetch(`/api/books/${encodeURIComponent(bookId)}/reserve`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ user_id: String(userId) }),
@@ -456,7 +458,7 @@ async function cancelReservation(bookId) {
     return;
   }
   try {
-    const res = await fetch(`/api/books/${encodeURIComponent(bookId)}/cancel-reservation`, {
+    const res = await authFetch(`/api/books/${encodeURIComponent(bookId)}/cancel-reservation`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ user_id: String(userId) }),
@@ -485,7 +487,7 @@ async function editBook(book) {
   }
 
   try {
-    const res = await fetch(`/api/books/${encodeURIComponent(book.id)}`, {
+    const res = await authFetch(`/api/books/${encodeURIComponent(book.id)}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(updated),
@@ -504,7 +506,7 @@ async function deleteBook(bookId) {
   if (!confirm("Delete this book?")) return;
 
   try {
-    const res = await fetch(`/api/books/${encodeURIComponent(bookId)}`, {
+    const res = await authFetch(`/api/books/${encodeURIComponent(bookId)}`, {
       method: "DELETE",
     });
     if (!res.ok) {

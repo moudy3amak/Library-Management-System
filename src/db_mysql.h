@@ -48,6 +48,7 @@ bool db_delete_book(MYSQL* conn, int book_id);
 
 bool db_set_reservation(MYSQL* conn, int book_id, int user_id);
 
+
 // A row of the `users` table.
 struct DbUser {
     int id = 0;
@@ -58,6 +59,6 @@ bool db_init_users(MYSQL* conn);
 bool db_load_users(MYSQL* conn, std::vector<DbUser>& out);
 bool db_add_user(MYSQL* conn, const DbUser& user, int& new_id);
 bool db_update_user(MYSQL* conn, const DbUser& user);
-
+bool db_delete_user(MYSQL* conn, int user_id);
 
 #endif // DB_MYSQL_H

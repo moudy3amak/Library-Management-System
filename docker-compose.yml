@@ -35,6 +35,8 @@ services:
       MYSQL_PASS: ${MYSQL_PASS:?Set MYSQL_PASS in .env}
       MYSQL_DB: ${MYSQL_DB:-library_db}
       MYSQL_REQUIRED: "1"
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     ports:
       - "${PORT:-8080}:8080"
 
