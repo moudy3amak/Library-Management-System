@@ -405,6 +405,30 @@ function getCurrentUserId() {
   }
 }
 
+
+async function reserveBook(bookId) {
+  const userId = getCurrentUserId();
+  if (!userId) {
+    alert("Please log in or register first to reserve a book.");
+    return;
+  }
+  try {
+    const res = await fetch(`/api/books/${encodeURIComponent(bookId)}/reserve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user_id: String(userId) }),
+    });
+    const result = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      throw new Error(result.error || `HTTP error: ${res.status}`);
+    }
+    handleSearch();
+  } catch (error) {
+    console.error("Reserve book error:", error);
+    alert(error.message || "Could not reserve the book. Please try again.");
+  }
+}
+
 async function editBook(book) {
   const updated = {};
   for (const field of ["title", "author", "category", "isbn"]) {
