@@ -874,8 +874,8 @@ if (body.size() > contentLength) {
     
 if (path == "/api/auth/login") {
   if (method != "POST") {
-    sendJsonError(client, 405, "Method Not Allowed",
-                 "Use POST to register.")
+      sendJsonError(client, 405, "Method Not Allowed",
+          "Use POST to register.");
     return;
 }
     std::string email = toLowerCase(trim(jsonGetString(body, "email")));
