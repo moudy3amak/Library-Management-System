@@ -1029,11 +1029,22 @@ static void handleClient(SocketHandle client) {
             }
             for (Book& b : g_books) {
                 if (b.id == id) {
+                    if (b.is_available && b.reserved_by != 0) {
+                        int uid = 0;
+                        if (!parsePositiveInt(trim(jsonGetString(body, "user_id")), uid) ||
+                            uid != b.reserved_by) {
+                            sendJsonError(client, 409, "Conflict",
+                                "This book is reserved by another user.");
+                            return;
+                        }
+                        b.reserved_by = 0;
+                        db_set_reservation(g_db, b.id, 0);
+                    }
                     b.is_available = !b.is_available;
-                    db_update_book_status(g_db, b.id, b.is_available ? "available" : "borrowed"); // ADDED: update status in MySQL library_db
+                    db_update_book_status(g_db, b.id, b.is_available ? "available" : "borrowed");
                     sendResponse(client, 200, "OK", "application/json; charset=utf-8",
-                                 "{\"message\":\"Book status updated.\",\"book\":" +
-                                     bookToJson(b) + "}");
+                        "{\"message\":\"Book status updated.\",\"book\":" +
+                        bookToJson(b) + "}");
                     return;
                 }
             }
