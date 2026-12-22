@@ -25,6 +25,7 @@ struct DbBook {
     std::string isbn;
     std::string category;
     bool is_available = true;
+    int reserved_by = 0;
 };
 
 // Creates the books table (and the category column if an older table lacks it).
@@ -43,5 +44,7 @@ bool db_update_book(MYSQL* conn, int book_id, const std::string& title,
                     const std::string& author, const std::string& isbn,
                     const std::string& category);
 bool db_delete_book(MYSQL* conn, int book_id);
+
+bool db_set_reservation(MYSQL* conn, int book_id, int user_id);
 
 #endif // DB_MYSQL_H
