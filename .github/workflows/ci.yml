@@ -1,0 +1,48 @@
+name: Library Management System CI/CD
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: lms-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build C++ backend and run tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install compiler and MySQL client development files
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential make pkg-config libmariadb-dev
+
+      - name: Compile and run backend tests
+        run: make test
+
+  deploy:
+    name: Trigger production deployment
+    runs-on: ubuntu-latest
+    needs: build-and-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    steps:
+      - name: Trigger hosting provider deploy hook (when configured)
+        env:
+          DEPLOY_WEBHOOK_URL: ${{ secrets.DEPLOY_WEBHOOK_URL }}
+        run: |
+          if [ -z "$DEPLOY_WEBHOOK_URL" ]; then
+            echo "::warning::DEPLOY_WEBHOOK_URL is not configured. Tests passed, but production deployment was skipped."
+            exit 0
+          fi
+          curl --fail --show-error --silent --request POST "$DEPLOY_WEBHOOK_URL"
+          echo "Deployment hook accepted the request."
